@@ -64,5 +64,5 @@ local `main` there is stale, so use `origin/main`). Nothing is committed yet. Gi
 
 ## Deploy
 - GitHub: Terra-Alchemy/luxury-garage (public). Every change goes through a pull request.
-- `.github/workflows/deploy.yml` builds with Vite and publishes `dist/` to the Cloudflare Pages project `luxury-garage`: a PR gets a preview at `<branch>.luxury-garage-14z.pages.dev` (linked in a PR comment); merging to `main` deploys https://luxury-garage-14z.pages.dev.
+- `.github/workflows/deploy.yml` builds with Vite and publishes `dist/` to the Cloudflare Pages project `luxury-garage`: a PR gets a preview at `<branch>.luxury-garage-14z.pages.dev` (linked in a PR comment); merging to `main` deploys https://luxury-garage-14z.pages.dev, also served at https://garage.alchemyllc.us (custom domain on the Pages project; its DNS is a CNAME `garage` -> `luxury-garage-14z.pages.dev` in the alchemyllc.us zone).
 - Repo variable `CLOUDFLARE_ACCOUNT_ID` and secret `CLOUDFLARE_API_TOKEN` are set. Never deploy from this computer.
