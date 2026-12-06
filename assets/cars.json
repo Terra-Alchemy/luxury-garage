@@ -1,0 +1,67 @@
+[
+  {
+    "id": "gt3-992",
+    "src": "assets/cars-src/gt3-992",
+    "out": "public/cars/gt3-992.glb",
+    "length": 4.573,
+    "yaw": 180,
+    "tris": 450000,
+    "make": "Porsche",
+    "model": "911 GT3 (992)",
+    "author": "sohyalebret",
+    "license": "CC BY 4.0",
+    "url": "https://sketchfab.com/3d-models/porsche-911-gt3-2022-39df8be273464c6980171f5758bfde97"
+  },
+  {
+    "id": "911-classic",
+    "src": "assets/cars-src/911-classic",
+    "out": "public/cars/911-classic.glb",
+    "length": 4.163,
+    "yaw": 180,
+    "tris": 450000,
+    "make": "Porsche",
+    "model": "911 (classic)",
+    "author": "PapaX007",
+    "license": "CC BY 4.0",
+    "url": "https://sketchfab.com/3d-models/porsche-911-5eb2c59dd6f24b56af57d3e9fc29bf14"
+  },
+  {
+    "id": "911-1964",
+    "src": "assets/cars-src/911-1964",
+    "out": "public/cars/911-1964.glb",
+    "length": 4.163,
+    "yaw": 180,
+    "tris": 450000,
+    "make": "Porsche",
+    "model": "911 (1964)",
+    "author": "tonielpro520",
+    "license": "CC BY 4.0",
+    "url": "https://sketchfab.com/3d-models/1964-porsche-911-ab60b9e064e645ab96aeabe7772e4d49"
+  },
+  {
+    "id": "911-singer",
+    "src": "assets/cars-src/911-singer",
+    "out": "public/cars/911-singer.glb",
+    "length": 4.25,
+    "yaw": 180,
+    "tris": 450000,
+    "make": "Porsche",
+    "model": "911 Reimagined by Singer",
+    "author": "weecheehong",
+    "license": "CC BY 4.0",
+    "url": "https://sketchfab.com/3d-models/porsche-911-singer-30a53572d4384db88831b5198fe470d1"
+  },
+  {
+    "id": "930-turbo",
+    "src": "assets/cars-src/930-turbo",
+    "out": "public/cars/930-turbo.glb",
+    "length": 4.291,
+    "yaw": 180,
+    "tris": 450000,
+    "make": "Porsche",
+    "model": "911 Turbo (930, 1975)",
+    "author": "lionsharp",
+    "license": "CC BY 4.0",
+    "url": "https://sketchfab.com/3d-models/free-1975-porsche-911-930-turbo-8568d9d14a994b9cae59499f0dbed21e"
+  }
+]

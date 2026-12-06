@@ -4,3 +4,10 @@ dist/
 exports/
 assets/cars-src/
 __pycache__/
+
+# wrangler files
+.wrangler
+.dev.vars*
+!.dev.vars.example
+.env*
+!.env.example
