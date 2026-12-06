@@ -30,6 +30,8 @@ export const TONES = {
   carGlass: 0xa6b6b7,
   carDark: 0xc6c3bc,
   rim: 0xe6e4df,
+  leather: 0xe8e1d5,
+  rug: 0xeae6dd,
 };
 
 type ClayOpts = {color?: THREE.ColorRepresentation; rough?: number; metal?: number; attr?: boolean; vertexColors?: boolean; side?: THREE.Side};

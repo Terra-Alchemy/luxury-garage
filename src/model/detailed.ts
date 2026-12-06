@@ -12,6 +12,7 @@ import {TONES} from './materials.ts';
 
 const TONE: Record<string, number> = {
   CarBody: TONES.car, CarDark: TONES.carDark, CarRubber: TONES.rubber, CarRim: TONES.rim, CarGlass: TONES.carGlass, CarLight: 0xdbe5e6,
+  Leather: TONES.leather, Legs: TONES.metal, Rug: TONES.rug, Table: TONES.case,
 };
 
 let loader: GLTFLoader | null = null;
@@ -84,4 +85,27 @@ export function rigDetailed(scene: THREE.Object3D, mat: THREE.Material) {
   }
   root.traverse(o => { if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = true; });
   return {root, body, wheels};
+}
+
+/** Loaded furniture (blender/prep_lounge.py) as two meshes in its own frame: the leather, which gets
+ * a satin clay, and everything else, matte; each class is a vertex colour. */
+export function rigProp(scene: THREE.Object3D, leather: THREE.Material, matte: THREE.Material) {
+  scene.updateMatrixWorld(true);
+  const parts: Record<'leather' | 'matte', THREE.BufferGeometry[]> = {leather: [], matte: []};
+  scene.traverse(o => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    const name = (Array.isArray(m.material) ? m.material[0] : m.material).name.replace(/\.\d+$/, '');
+    parts[name === 'Leather' ? 'leather' : 'matte'].push(claySolid(m));
+  });
+  const root = new THREE.Group();
+  root.name = 'lounge';
+  for (const [k, mat] of [['leather', leather], ['matte', matte]] as const) {
+    if (!parts[k].length) continue;
+    const mesh = new THREE.Mesh(mergeGeometries(parts[k], false)!, mat);
+    mesh.name = k;
+    mesh.castShadow = mesh.receiveShadow = true;
+    root.add(mesh);
+  }
+  return root;
 }

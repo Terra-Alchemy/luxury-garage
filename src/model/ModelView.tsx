@@ -148,7 +148,7 @@ function CarsTab({snap, eng, animate, setAnimate, speed, setSpeed, tags, setTags
     <header className="gp-head">
       <span className="kicker">Collection</span>
       <h2>{count} of {CARS.length} cars</h2>
-      <p>Five Porsches, one to a bay, and bay 4 stacks two classics: the 1964 911 on its lift, a later classic 911 under it. Switch a car off and it drives out; on, and it comes back, with the lift and door working in the right order.</p>
+      <p>Five Porsches in four lift bays, bay 4 stacking two classics: the 1964 911 on its lift, a later classic 911 under it. The fifth bay, by the house door, is a lounge with a Wells leather sectional facing the cars. Switch a car off and it drives out; on, and it comes back, with the lift and door working in the right order.</p>
       <div className="gp-actions">
         <button type="button" onClick={() => eng?.allCars(true)}>All in</button>
         <button type="button" onClick={() => eng?.allCars(false)}>All out</button>

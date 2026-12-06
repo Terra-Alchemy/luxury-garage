@@ -1,11 +1,11 @@
 // Dimensions of the garage, in metres (drawn in feet-inches). Frame: +x east along the door wall,
 // +y up, +z out through the garage doors (the doors are the "front"); the back storage wall is at
-// z = -D. The floor is y = 0 and the interior runs x in [-W/2, W/2], z in [-D, 0].
+// z = -D. The floor is y = 0 and the interior runs x in [X_W, X_E], z in [-D, 0]: the four car
+// bays are centred on x = 0, and a fifth bay at the west end, beside the house entry, is a lounge.
 
 export const FT = 0.3048;
 export const IN = 0.0254;
 
-export const W = 56 * FT;          // 56'-0" clear inside
 export const D = 34 * FT;          // 34'-0" clear inside
 export const H = 15 * FT;          // 15'-0" clear ceiling: two cars stacked on a lift, with room
 export const WALL = 0.3;
@@ -13,8 +13,14 @@ export const ROOF = 0.45;
 export const PARAPET = 0.75;
 export const GRADE = -0.1;         // site grade, 4" below the slab
 
-export const BAY_W = 12.5 * FT;    // 12'-6" bay, 4 bays = 50'-0"
-export const BAYS = [-1.5, -0.5, 0.5, 1.5].map(i => i * BAY_W);
+export const BAY_W = 12.5 * FT;    // 12'-6" bay, 5 bays = 62'-6"
+export const BAYS = [-1.5, -0.5, 0.5, 1.5].map(i => i * BAY_W); // the four car bays, each with a lift
+export const LOUNGE_X = BAYS[0] - BAY_W;                         // the fifth bay: lounge, no lift
+export const DOORS = [LOUNGE_X, ...BAYS];                        // a glass door on every bay
+export const X_E = 28 * FT;                    // east wall, inside face
+export const X_W = -28 * FT - BAY_W;           // west wall, inside face
+export const W = X_E - X_W;                    // 68'-6" clear inside
+export const X_MID = (X_E + X_W) / 2;
 export const DOOR_W = 10 * FT;     // 10'-0" x 9'-0" full-view glass sectional doors
 export const DOOR_H = 9 * FT;
 export const DOOR_PANELS = 4;
@@ -57,6 +63,16 @@ export const SKY_LINEAR = {x0: -7.6, x1: 7.6, z0: -D, z1: -D + 0.8}; // wall-was
 
 // House entry (west wall): door up a three-riser stair, house floor 18" above the garage.
 export const ENTRY = {z: -8.55, w: 0.914, h: 2.44, rise: 0.457, landing: 1.2};
+
+// Lounge in the fifth bay: the Wells sectional with its back to the west wall, between the house
+// entry's drop zone and the doors, facing the cars; rug and coffee table in front. Positions of the
+// set's origin (sectional back, centre of its length) and footprints in the set's own frame
+// (x out from the wall, z along it), from public/furniture/wells-lounge.json.
+export const LOUNGE = {
+  x: X_W + 0.04, z: -3.4,
+  sofa: {x0: 0, x1: 0.88, z0: -1.4, z1: 1.4, h: 0.72}, chaise: {x1: 1.55, w: 0.94}, // 110" x 34 1/2", chaise 37" x 61"
+  table: {x0: 1.28, x1: 2.2, z0: -0.86, z1: 0.05, h: 0.68}, rug: {x0: 1.04, x1: 2.81, z0: -1.29, z1: 0.88},
+};
 
 // Cars parked outside wait on the apron, in line with their bay.
 export const APRON_Z = [5.6, 11.6];

@@ -61,6 +61,12 @@ local `main` there is stale, so use `origin/main`). Nothing is committed yet. Gi
 - Layout: bay 1 992 GT3 (sohyalebret), bay 2 Singer 911 (weecheehong), bay 3 930 Turbo (lionsharp), each parked under its lift; bay 4 has the 1964 911 (tonielpro520) on the lift and the classic 911 (PapaX007) under it. The lifts in bays 1-3 stay up, empty.
 - Detailed meshes get no poche or edge lines because they are not closed solids.
 
+## Lounge (fifth bay)
+- `layout.ts`: the building is 68'-6" wide, five 12'-6" bays. The four car bays keep their coordinates (`BAYS`, centred on x = 0); the fifth bay is at the west end (`LOUNGE_X`), beside the house entry, with no lift. `X_W` / `X_E` are the inside faces of the west and east walls, `DOORS` is every bay's door, and `X_MID` centres the views, the sun's shadow box and the daylight grid.
+- `blender/prep_lounge.py` appends the Crate & Barrel Wells sectional (frame and simulated cushions), its rug and round coffee table from `../arch-3d-viewer/model/source/townhome_1unit.blend` (living room L1; that file is only read). It turns the set to face east, sorts it into clay classes (Leather, Legs, Rug, Table), halves the cushion mesh and writes `public/furniture/wells-lounge.glb` (about 100 KB) and a `.json` report. Run it headless: `blender -b --factory-startup --python blender/prep_lounge.py`.
+- `engine.ts` `loadLounge()` places it at `LOUNGE` (sectional back on the west wall, chaise toward the doors), with a satin clay for the leather and a daylight probe like the cars. `garage.ts` adds its colliders and plan; the lounge door is a door rig that stays shut.
+- The west wall's sport storage (bike, golf bags) made way for the sectional; the house entry stair and drop zone stay.
+
 ## Deploy
 - GitHub: Terra-Alchemy/luxury-garage (public). Every change goes through a pull request.
 - `.github/workflows/deploy.yml` builds with Vite and publishes `dist/` to the Cloudflare Pages project `luxury-garage`: a PR gets a preview at `<branch>.luxury-garage-14z.pages.dev` (linked in a PR comment); merging to `main` deploys https://luxury-garage-14z.pages.dev, also served at https://garage.alchemyllc.us (custom domain on the Pages project; its DNS is a CNAME `garage` -> `luxury-garage-14z.pages.dev` in the alchemyllc.us zone).

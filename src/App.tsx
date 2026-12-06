@@ -11,7 +11,7 @@ export default function App() {
       <span />
       <div className="meta">
         <span>56'-0" × 34'-0" · 15'-0" ceiling</span>
-        <small>5 Porsches · 4 four-post lifts · daylit</small>
+        <small>5 Porsches · 4 lifts · lounge · daylit</small>
       </div>
     </header>
     <main className="panes">

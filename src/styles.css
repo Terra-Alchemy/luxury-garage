@@ -148,6 +148,8 @@ input.sw:checked::after{left:14px}
 .mm-wall{fill:var(--ink)}
 .mm-case{fill:#b9c4ad}
 .mm-stair{fill:#d3dbc6}
+.mm-rug{fill:#e4e8dc}
+.mm-sofa{fill:#a9b59c}
 .mm-glass{fill:#7fa6a0}
 .mm-run{fill:#dfe5d4}
 .mm-car{fill:#c9d1bd;stroke:#7d8a70;stroke-width:.7}

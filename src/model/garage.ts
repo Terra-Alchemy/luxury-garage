@@ -2,17 +2,18 @@ import * as THREE from 'three';
 import {boxMM, holeyPanel, Parts, rod, xf} from './geo.ts';
 import {wheelParts} from './wheel.ts';
 import {
-  APRON_Z, BAY_W, BAYS, CASE_D, CLERESTORY, COUNTER_H, D, DOOR_H, DOOR_W, ENTRY, FT, GRADE, H, IN, PARAPET, ROOF,
-  SKY_BAY, SKY_LINEAR, TRACK, W, WALL,
+  APRON_Z, BAY_W, BAYS, CASE_D, CLERESTORY, COUNTER_H, D, DOOR_H, DOOR_W, DOORS, ENTRY, FT, GRADE, H, IN, LOUNGE, LOUNGE_X, PARAPET, ROOF,
+  SKY_BAY, SKY_LINEAR, TRACK, WALL, X_E, X_W,
 } from './layout.ts';
 
 // The building and its fit-out: walls, roof with skylights, slab, apron and site, door tracks,
 // EV chargers, ceiling lights, and the storage: a full-width cabinetry wall at the back (lockers,
 // display case, detailing counter with sink, beverage fridge and TV, tool chest, tall cabinets,
 // car-care shelving), a wheel and tire rack on the east wall, and the house entry with a drop zone
-// and sport storage on the west wall. All static: it is baked once at load.
+// on the west wall, in the lounge bay. All static: it is baked once at load. The lounge furniture
+// is a loaded model (engine.ts); here it only adds colliders and its plan.
 
-export type PlanItem = {x0: number; z0: number; x1: number; z1: number; kind: 'wall' | 'case' | 'glass' | 'stair'};
+export type PlanItem = {x0: number; z0: number; x1: number; z1: number; kind: 'wall' | 'case' | 'glass' | 'stair' | 'sofa' | 'rug'};
 
 export class GarageBuilder {
   parts = new Parts();
@@ -41,49 +42,48 @@ export class GarageBuilder {
 
   // ---- shell: walls, roof, skylights, slab ---------------------------------------------------
   private shell() {
-    const top = H + ROOF + PARAPET, X = W / 2, C = 0.4;
+    const top = H + ROOF + PARAPET, C = 0.4;
     const P = this.parts;
     // Front (door) wall: door openings and a transom above each.
     const front: [number, number, number, number][] = [];
-    for (const b of BAYS) { front.push([b - DOOR_W / 2, b + DOOR_W / 2, 0, DOOR_H], [b - DOOR_W / 2, b + DOOR_W / 2, 3.1, CLERESTORY.y1]); }
-    P.add('wall', holeyPanel(-X - WALL, X + WALL, 0, top, front, C, (a0, a1, b0, b1) => boxMM(a0, b0, 0, a1, b1, WALL, C)));
+    for (const b of DOORS) { front.push([b - DOOR_W / 2, b + DOOR_W / 2, 0, DOOR_H], [b - DOOR_W / 2, b + DOOR_W / 2, 3.1, CLERESTORY.y1]); }
+    P.add('wall', holeyPanel(X_W - WALL, X_E + WALL, 0, top, front, C, (a0, a1, b0, b1) => boxMM(a0, b0, 0, a1, b1, WALL, C)));
     // Back wall: clerestory band above the cabinetry.
     const backHole: [number, number, number, number] = [-7.6, 7.6, 3.05, CLERESTORY.y1];
-    P.add('wall', holeyPanel(-X - WALL, X + WALL, 0, top, [backHole], C, (a0, a1, b0, b1) => boxMM(a0, b0, -D - WALL, a1, b1, -D, C)));
+    P.add('wall', holeyPanel(X_W - WALL, X_E + WALL, 0, top, [backHole], C, (a0, a1, b0, b1) => boxMM(a0, b0, -D - WALL, a1, b1, -D, C)));
     // Side walls: clerestory ribbons; the west wall also has the house entry door.
     const side = (x0: number, x1: number, holes: [number, number, number, number][]) =>
       P.add('wall', holeyPanel(-D, 0, 0, top, holes, C, (a0, a1, b0, b1) => boxMM(x0, b0, a0, x1, b1, a1, C)));
     const ribbon: [number, number, number, number] = [-9.6, -0.8, CLERESTORY.y0, CLERESTORY.y1];
-    side(X, X + WALL, [ribbon]);
-    side(-X - WALL, -X, [ribbon, [ENTRY.z - ENTRY.w / 2, ENTRY.z + ENTRY.w / 2, ENTRY.rise, ENTRY.rise + ENTRY.h]]);
-    for (const [x0, z0, x1, z1] of [[-X - WALL, -D - WALL, X + WALL, -D], [-X - WALL, 0, X + WALL, WALL], [-X - WALL, -D, -X, 0], [X, -D, X + WALL, 0]])
+    side(X_E, X_E + WALL, [ribbon]);
+    side(X_W - WALL, X_W, [ribbon, [ENTRY.z - ENTRY.w / 2, ENTRY.z + ENTRY.w / 2, ENTRY.rise, ENTRY.rise + ENTRY.h]]);
+    for (const [x0, z0, x1, z1] of [[X_W - WALL, -D - WALL, X_E + WALL, -D], [X_W - WALL, 0, X_E + WALL, WALL], [X_W - WALL, -D, X_W, 0], [X_E, -D, X_E + WALL, 0]])
       this.colliders.push(new THREE.Box3(new THREE.Vector3(x0, 0, z0), new THREE.Vector3(x1, top, z1)));
-    this.plan.push({x0: -X - WALL, z0: -D - WALL, x1: X + WALL, z1: -D, kind: 'wall'}, {x0: -X - WALL, z0: -D, x1: -X, z1: ENTRY.z - ENTRY.w / 2, kind: 'wall'},
-      {x0: -X - WALL, z0: ENTRY.z + ENTRY.w / 2, x1: -X, z1: 0, kind: 'wall'}, {x0: X, z0: -D, x1: X + WALL, z1: 0, kind: 'wall'});
-    let px = -X - WALL;
-    for (const b of BAYS) { this.plan.push({x0: px, z0: 0, x1: b - DOOR_W / 2, z1: WALL, kind: 'wall'}); this.plan.push({x0: b - DOOR_W / 2, z0: 0.12, x1: b + DOOR_W / 2, z1: 0.18, kind: 'glass'}); px = b + DOOR_W / 2; }
-    this.plan.push({x0: px, z0: 0, x1: X + WALL, z1: WALL, kind: 'wall'});
+    this.plan.push({x0: X_W - WALL, z0: -D - WALL, x1: X_E + WALL, z1: -D, kind: 'wall'}, {x0: X_W - WALL, z0: -D, x1: X_W, z1: ENTRY.z - ENTRY.w / 2, kind: 'wall'},
+      {x0: X_W - WALL, z0: ENTRY.z + ENTRY.w / 2, x1: X_W, z1: 0, kind: 'wall'}, {x0: X_E, z0: -D, x1: X_E + WALL, z1: 0, kind: 'wall'});
+    let px = X_W - WALL;
+    for (const b of DOORS) { this.plan.push({x0: px, z0: 0, x1: b - DOOR_W / 2, z1: WALL, kind: 'wall'}); this.plan.push({x0: b - DOOR_W / 2, z0: 0.12, x1: b + DOOR_W / 2, z1: 0.18, kind: 'glass'}); px = b + DOOR_W / 2; }
+    this.plan.push({x0: px, z0: 0, x1: X_E + WALL, z1: WALL, kind: 'wall'});
 
     // Window glass and mullions.
     const g = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => P.box('glass', x0, y0, z0, x1, y1, z1);
-    for (const b of BAYS) {
+    for (const b of DOORS) {
       g(b - DOOR_W / 2, 3.1, 0.14, b + DOOR_W / 2, CLERESTORY.y1, 0.16);
       for (const t of [-1 / 6, 1 / 6]) P.box('metal', b + t * DOOR_W - 0.025, 3.1, 0.12, b + t * DOOR_W + 0.025, CLERESTORY.y1, 0.18);
     }
     g(-7.6, 3.05, -D - 0.16, 7.6, CLERESTORY.y1, -D - 0.14);
     for (let x = -7.6 + 1.52; x < 7.6 - 0.1; x += 1.52) P.box('metal', x - 0.025, 3.05, -D - 0.18, x + 0.025, CLERESTORY.y1, -D - 0.12);
-    for (const s of [-1, 1]) {
-      const x = s * (X + 0.15);
+    for (const x of [X_W - 0.15, X_E + 0.15]) {
       g(x - 0.01, CLERESTORY.y0, -9.6, x + 0.01, CLERESTORY.y1, -0.8);
       for (let z = -9.6 + 1.1; z < -0.9; z += 1.1) P.box('metal', x - 0.03, CLERESTORY.y0, z - 0.025, x + 0.03, CLERESTORY.y1, z + 0.025);
     }
     // Window sills and heads inside, a little proud, so the openings read as crisp reveals.
-    for (const b of BAYS) P.box('wall', b - DOOR_W / 2, 3.07, -0.03, b + DOOR_W / 2, 3.1, 0.0);
+    for (const b of DOORS) P.box('wall', b - DOOR_W / 2, 3.07, -0.03, b + DOOR_W / 2, 3.1, 0.0);
 
     // Roof slab with skylight wells; curbs and glass on top.
-    const holes: [number, number, number, number][] = BAYS.map(b => [b - SKY_BAY.w / 2, b + SKY_BAY.w / 2, SKY_BAY.z - SKY_BAY.d / 2, SKY_BAY.z + SKY_BAY.d / 2]);
+    const holes: [number, number, number, number][] = DOORS.map(b => [b - SKY_BAY.w / 2, b + SKY_BAY.w / 2, SKY_BAY.z - SKY_BAY.d / 2, SKY_BAY.z + SKY_BAY.d / 2]);
     holes.push([SKY_LINEAR.x0, SKY_LINEAR.x1, SKY_LINEAR.z0, SKY_LINEAR.z1]);
-    P.add('wall', holeyPanel(-X - WALL, X + WALL, -D - WALL, WALL, holes, C, (a0, a1, b0, b1) => boxMM(a0, H, b0, a1, H + ROOF, b1, C)));
+    P.add('wall', holeyPanel(X_W - WALL, X_E + WALL, -D - WALL, WALL, holes, C, (a0, a1, b0, b1) => boxMM(a0, H, b0, a1, H + ROOF, b1, C)));
     for (const [x0, x1, z0, z1] of holes) {
       const y0 = H + ROOF, y1 = y0 + 0.3, t = 0.1;
       P.box('wall', x0 - t, y0, z0 - t, x1 + t, y1, z0, 0.5); P.box('wall', x0 - t, y0, z1, x1 + t, y1, z1 + t, 0.5);
@@ -92,27 +92,27 @@ export class GarageBuilder {
     }
     // Parapet coping.
     const cy = top, cw = WALL + 0.04;
-    P.box('wall', -X - cw, cy, -D - cw, X + cw, cy + 0.05, -D + 0.02);
-    P.box('wall', -X - cw, cy, -0.02, X + cw, cy + 0.05, cw);
-    P.box('wall', -X - cw, cy, -D + 0.02, -X + 0.02, cy + 0.05, -0.02);
-    P.box('wall', X - 0.02, cy, -D + 0.02, X + cw, cy + 0.05, -0.02);
+    P.box('wall', X_W - cw, cy, -D - cw, X_E + cw, cy + 0.05, -D + 0.02);
+    P.box('wall', X_W - cw, cy, -0.02, X_E + cw, cy + 0.05, cw);
+    P.box('wall', X_W - cw, cy, -D + 0.02, X_W + 0.02, cy + 0.05, -0.02);
+    P.box('wall', X_E - 0.02, cy, -D + 0.02, X_E + cw, cy + 0.05, -0.02);
 
     // Slab (polished concrete), with a trench drain across the doors and saw-cut joints on the bay lines.
-    this.solid('floor', -X - WALL, -0.3, -D - WALL, X + WALL, 0, WALL, 0.4);
-    P.box('metal', -X + 0.3, 0, -0.5, X - 0.3, 0.004, -0.34);
-    for (let x = -X + 0.3 + 0.1; x < X - 0.3; x += 0.1) P.box('wall', x, 0.004, -0.49, x + 0.012, 0.006, -0.35);
+    this.solid('floor', X_W - WALL, -0.3, -D - WALL, X_E + WALL, 0, WALL, 0.4);
+    P.box('metal', X_W + 0.3, 0, -0.5, X_E - 0.3, 0.004, -0.34);
+    for (let x = X_W + 0.3 + 0.1; x < X_E - 0.3; x += 0.1) P.box('wall', x, 0.004, -0.49, x + 0.012, 0.006, -0.35);
     for (const x of [-2 * BAY_W, -BAY_W, 0, BAY_W, 2 * BAY_W]) this.lines.push(x, 0.002, -D, x, 0.002, -0.5);
-    this.lines.push(-X, 0.002, -7.9, X, 0.002, -7.9);
+    this.lines.push(-2 * BAY_W, 0.002, -7.9, X_E, 0.002, -7.9);
   }
 
   // ---- site: ground, apron, trees --------------------------------------------------------------
   private site() {
     this.solid('ground', -45, GRADE - 0.4, -45, 45, GRADE, 45, 2.5);
-    this.solid('apron', -W / 2 - WALL, GRADE - 0.05, WALL, W / 2 + WALL, -0.012, 14.5, 0.8);
-    for (let z = WALL + 3.6; z < 14.5; z += 3.6) this.lines.push(-W / 2 - WALL, -0.01, z, W / 2 + WALL, -0.01, z);
-    for (const x of [-2 * BAY_W, 0, 2 * BAY_W]) this.lines.push(x, -0.01, WALL, x, -0.01, 14.5);
+    this.solid('apron', X_W - WALL, GRADE - 0.05, WALL, X_E + WALL, -0.012, 14.5, 0.8);
+    for (let z = WALL + 3.6; z < 14.5; z += 3.6) this.lines.push(X_W - WALL, -0.01, z, X_E + WALL, -0.01, z);
+    for (const x of [-4 * BAY_W, -2 * BAY_W, 0, 2 * BAY_W]) this.lines.push(x, -0.01, WALL, x, -0.01, 14.5);
     // A low planter wall either side of the apron, and three trees for scale.
-    for (const s of [-1, 1]) this.solid('wall', s * (W / 2 + WALL) - (s > 0 ? 0 : 0.3), GRADE, WALL + 1.5, s * (W / 2 + WALL) + (s > 0 ? 0.3 : 0), 0.45, 14.5, 0.5);
+    for (const [x0, x1] of [[X_W - WALL - 0.3, X_W - WALL], [X_E + WALL, X_E + WALL + 0.3]]) this.solid('wall', x0, GRADE, WALL + 1.5, x1, 0.45, 14.5, 0.5);
     const tree = (x: number, z: number, h: number, r: number) => {
       this.parts.add('ground', rod({x, y: GRADE, z}, {x, y: GRADE + h * 0.55, z}, 0.12, 10));
       const rng = mulberry(Math.round(x * 100 + z));
@@ -123,13 +123,13 @@ export class GarageBuilder {
         this.parts.add('leaf', ball);
       }
     };
-    tree(-15.5, 6, 6.5, 2.4); tree(14.5, 9.5, 5.5, 2.1); tree(-14, -16, 7, 2.6); tree(12, -15, 6, 2.2);
+    tree(-19.4, 6, 6.5, 2.4); tree(14.5, 9.5, 5.5, 2.1); tree(-17.8, -16, 7, 2.6); tree(12, -15, 6, 2.2);
   }
 
   // ---- front wall inside: door tracks, openers, EV chargers ----------------------------------
   private doorsAndFront() {
     const P = this.parts, {vertical: Hv, radius: r, z: tz} = TRACK;
-    for (const b of BAYS) {
+    for (const b of DOORS) {
       for (const s of [-1, 1]) {
         const x0 = b + s * (DOOR_W / 2 + 0.01), x1 = b + s * (DOOR_W / 2 + 0.05);
         P.box('metal', Math.min(x0, x1), 0, tz - 0.05, Math.max(x0, x1), Hv, tz + 0.02);
@@ -146,7 +146,7 @@ export class GarageBuilder {
       P.box('metal', ox - 0.12, 3.62, -0.24, ox + 0.12, 3.92, 0);
       P.add('metal', rod({x: b - DOOR_W / 2, y: 3.78, z: -0.12}, {x: ox, y: 3.78, z: -0.12}, 0.016, 8));
     }
-    const chargers = [-W / 2 + 0.65, BAYS[0] + BAY_W / 2, BAYS[2] + BAY_W / 2, W / 2 - 0.65];
+    const chargers = [BAYS[0] - BAY_W / 2, BAYS[0] + BAY_W / 2, BAYS[2] + BAY_W / 2, X_E - 0.65];
     for (const x of chargers) {
       this.solid('case', x - 0.17, 1.05, -0.14, x + 0.17, 1.5, 0, 0);
       this.box('led', x - 0.1, 1.42, -0.145, x + 0.1, 1.43, -0.14);
@@ -157,7 +157,7 @@ export class GarageBuilder {
       this.parts.add('rubber', rod({x, y: 1.05, z: -0.07}, {x, y: 1.02, z: -0.06}, 0.014, 6));
     }
     // Sconces on the outside piers.
-    for (const x of [-W / 2 + 0.65, BAYS[0] + BAY_W / 2, BAYS[1] + BAY_W / 2, BAYS[2] + BAY_W / 2, W / 2 - 0.65]) {
+    for (const x of [X_W + 0.65, LOUNGE_X + BAY_W / 2, BAYS[0] + BAY_W / 2, BAYS[1] + BAY_W / 2, BAYS[2] + BAY_W / 2, X_E - 0.65]) {
       this.box('metal', x - 0.07, 2.35, WALL, x + 0.07, 2.75, WALL + 0.1);
       this.box('led', x - 0.05, 2.33, WALL + 0.02, x + 0.05, 2.35, WALL + 0.08);
     }
@@ -165,7 +165,7 @@ export class GarageBuilder {
 
   // ---- ceiling: linear LED fixtures between the lifts and along the aisle ---------------------
   private ceiling() {
-    const xs = [-W / 2 + 0.65, -BAY_W, 0, BAY_W, W / 2 - 0.65];
+    const xs = [X_W + 0.65, LOUNGE_X + BAY_W / 2, -BAY_W, 0, BAY_W, X_E - 0.65];
     for (const x of xs) {
       this.box('metal', x - 0.06, H - 0.07, -7.5, x + 0.06, H, -0.9);
       this.box('led', x - 0.045, H - 0.075, -7.45, x + 0.045, H - 0.07, -0.95);
@@ -173,7 +173,7 @@ export class GarageBuilder {
     this.box('metal', -7.2, H - 0.07, -8.06, 7.2, H, -7.94);
     this.box('led', -7.15, H - 0.075, -8.045, 7.15, H - 0.07, -7.955);
     // Mini-split head high on the east wall, and a ceiling-hung air / power reel over each lift gap.
-    this.box('case', W / 2 - 0.25, 2.9, -5.1, W / 2, 3.22, -4.0);
+    this.box('case', X_E - 0.25, 2.9, -5.1, X_E, 3.22, -4.0);
     for (const x of [-BAY_W, 0, BAY_W]) {
       const g = new THREE.CylinderGeometry(0.2, 0.2, 0.14, 24);
       xf(g, {p: [x, H - 0.25, -7.75], r: [0, 0, Math.PI / 2]});
@@ -317,7 +317,7 @@ export class GarageBuilder {
     this.cab(4.0, 6.4, 0, 2.44, CASE_D, 4, {toe: true});
     // F. Car-care shelving: open shelves with bottles, towels and a pressure washer below.
     {
-      const x0 = 6.6, x1 = W / 2, zf = zb + 0.45;
+      const x0 = 6.6, x1 = X_E, zf = zb + 0.45;
       this.box('case', x0, 0, zb, x0 + 0.025, 2.44, zf); this.box('case', x1 - 0.02, 0, zb, x1, 2.44, zf);
       this.box('case', x0, 0, zb, x1, 2.44, zb + 0.02, 0.4);
       this.colliders.push(new THREE.Box3(new THREE.Vector3(x0, 0, zb), new THREE.Vector3(x1, 2.44, zf)));
@@ -339,14 +339,14 @@ export class GarageBuilder {
       P.add('rubber', xf(new THREE.TorusGeometry(0.12, 0.03, 8, 20), {p: [x0 + 0.95, 0.2, zb + 0.24], r: [0, Math.PI / 2, 0]}));
     }
     // Fascia over the run of cabinets, with a cove light washing the wall above.
-    this.box('case', -7.0, 2.44, zb, W / 2, 2.52, zb + CASE_D);
-    this.box('led', -6.95, 2.52, zb + CASE_D - 0.05, W / 2 - 0.05, 2.525, zb + CASE_D - 0.02);
+    this.box('case', -7.0, 2.44, zb, X_E, 2.52, zb + CASE_D);
+    this.box('led', -6.95, 2.52, zb + CASE_D - 0.05, X_E - 0.05, 2.525, zb + CASE_D - 0.02);
     this.plan.push({x0: -7.0, z0: zb, x1: -4.0, z1: zb + CASE_D, kind: 'case'}, {x0: 4.0, z0: zb, x1: 6.4, z1: zb + CASE_D, kind: 'case'}, {x0: 2.25, z0: zb + 0.05, x1: 3.75, z1: zb + 0.65, kind: 'case'});
   }
 
   // ---- east wall: wheel and tire rack, battery tenders, panel ----------------------------------
   private eastWall() {
-    const X = W / 2, P = this.parts;
+    const X = X_E, P = this.parts;
     const z0 = -1.4, z1 = -5.7;
     for (const z of [z0 - 0.04, z1 + 0.04]) this.solid('metal', X - 0.42, 0, z - 0.03, X - 0.02, 2.1, z + 0.03, 0);
     for (const y of [0.04, 0.92]) for (const xx of [X - 0.36, X - 0.12]) P.add('metal', rod({x: xx, y, z: z0}, {x: xx, y, z: z1}, 0.022, 8));
@@ -369,9 +369,9 @@ export class GarageBuilder {
     this.solid('case', X - 0.14, 1.15, -9.6, X, 2.1, -9.05, 0);
   }
 
-  // ---- west wall: house entry, drop zone, sport storage -----------------------------------------
+  // ---- west wall: house entry and drop zone, and the lounge's footprint --------------------------
   private westWall() {
-    const X = -W / 2, P = this.parts, E = ENTRY;
+    const X = X_W, P = this.parts, E = ENTRY;
     const zA = E.z - 0.85, zB = E.z + 0.85, L = X + E.landing;
     this.solid('case', X, 0, zA, L, E.rise, zB, 0.4, 'stair');
     this.solid('case', L, 0, zA, L + 0.28, E.rise * 2 / 3, zB, 0.4, 'stair');
@@ -399,29 +399,17 @@ export class GarageBuilder {
     }
     this.box('case', X, 2.1, z0, X + 0.36, 2.14, z1);
     for (let i = 0; i < 4; i++) { const z = z0 + 0.08 + i * 0.53; this.box('case', X + 0.04, 2.14, z, X + 0.33, 2.38, z + 0.45); }
-    // Sport storage: slatwall, a road bike on wall hooks, two golf bags.
-    for (let y = 0.6; y < 2.4; y += 0.0762) this.box('case', X, y, -4.85, X + 0.016, y + 0.066, -1.15);
-    const bike = (zc: number, y: number) => {
-      for (const dz of [-0.52, 0.52]) {
-        P.add('rubber', xf(new THREE.TorusGeometry(0.33, 0.016, 8, 40), {p: [X + 0.18, y, zc + dz], r: [0, Math.PI / 2, 0]}));
-        P.add('metal', xf(new THREE.TorusGeometry(0.31, 0.006, 6, 40), {p: [X + 0.18, y, zc + dz], r: [0, Math.PI / 2, 0]}));
-        P.add('metal', rod({x: X + 0.18, y: y + 0.3, z: zc + dz}, {x: X + 0.18, y: y - 0.3, z: zc + dz}, 0.004, 4));
-      }
-      const pts = {bb: [zc + 0.02, y - 0.06], st: [zc - 0.12, y + 0.42], ht: [zc + 0.4, y + 0.38], rw: [zc - 0.52, y], fw: [zc + 0.52, y]};
-      const seg = (a: number[], b: number[], r = 0.016) => P.add('metal', rod({x: X + 0.18, y: a[1], z: a[0]}, {x: X + 0.18, y: b[1], z: b[0]}, r, 8));
-      seg(pts.bb, pts.st); seg(pts.st, pts.ht); seg(pts.bb, pts.ht, 0.02); seg(pts.bb, pts.rw, 0.01); seg(pts.st, pts.rw, 0.01); seg(pts.ht, pts.fw, 0.014);
-      seg(pts.st, [zc - 0.16, y + 0.5], 0.012); this.box('case', X + 0.15, y + 0.5, zc - 0.26, X + 0.21, y + 0.53, zc - 0.06);
-      seg(pts.ht, [zc + 0.43, y + 0.48], 0.014);
-      P.add('metal', xf(new THREE.TorusGeometry(0.09, 0.011, 6, 16, Math.PI), {p: [X + 0.18, y + 0.46, zc + 0.5], r: [0, Math.PI / 2, -Math.PI / 2]}));
-      for (const dz of [-0.35, 0.35]) P.add('metal', rod({x: X + 0.016, y: y + 0.36, z: zc + dz}, {x: X + 0.2, y: y + 0.36, z: zc + dz}, 0.008, 6));
+    // Lounge: the sectional, chaise and coffee table are colliders (the model is drawn by the engine);
+    // the plan shows them and the rug.
+    const Lx = LOUNGE.x, Lz = LOUNGE.z, {sofa, chaise, table, rug} = LOUNGE;
+    const keep = (x0: number, z0: number, x1: number, z1: number, h: number, kind?: PlanItem['kind']) => {
+      this.colliders.push(new THREE.Box3(new THREE.Vector3(Lx + x0, 0, Lz + z0), new THREE.Vector3(Lx + x1, h, Lz + z1)));
+      if (kind) this.plan.push({x0: Lx + x0, z0: Lz + z0, x1: Lx + x1, z1: Lz + z1, kind});
     };
-    bike(-3.0, 1.75);
-    for (const z of [-1.55, -1.95]) {
-      P.add('case', xf(new THREE.CylinderGeometry(0.14, 0.16, 0.92, 18), {p: [X + 0.24, 0.48, z], r: [0, 0, -0.12]}));
-      P.add('case', xf(new THREE.CylinderGeometry(0.15, 0.15, 0.06, 18), {p: [X + 0.3, 0.97, z], r: [0, 0, -0.12]}));
-      for (let i = 0; i < 6; i++) P.add('metal', rod({x: X + 0.3 + (i % 3 - 1) * 0.06, y: 0.98, z: z + (i < 3 ? -0.05 : 0.05)}, {x: X + 0.32 + (i % 3 - 1) * 0.08, y: 1.18 + (i % 2) * 0.05, z: z + (i < 3 ? -0.06 : 0.06)}, 0.009, 5));
-    }
-    this.colliders.push(new THREE.Box3(new THREE.Vector3(X, 0, -2.15), new THREE.Vector3(X + 0.45, 1.2, -1.35)));
+    this.plan.push({x0: Lx + rug.x0, z0: Lz + rug.z0, x1: Lx + rug.x1, z1: Lz + rug.z1, kind: 'rug'});
+    keep(sofa.x0, sofa.z0, sofa.x1, sofa.z1, sofa.h, 'sofa');
+    keep(sofa.x1, sofa.z1 - chaise.w, chaise.x1, sofa.z1, sofa.h, 'sofa');
+    keep(table.x0, table.z0, table.x1, table.z1, table.h, 'sofa');
     void FT; void IN; void APRON_Z;
   }
 }

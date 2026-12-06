@@ -4,11 +4,11 @@ import {CSS2DObject, CSS2DRenderer} from 'three/examples/jsm/renderers/CSS2DRend
 import {GLTFExporter} from 'three/examples/jsm/exporters/GLTFExporter.js';
 import {Bake} from './bake.ts';
 import {CARS, type CarSpec} from './cars.ts';
-import {loadDetailed, rigDetailed} from './detailed.ts';
+import {loadDetailed, rigDetailed, rigProp} from './detailed.ts';
 import {GarageBuilder, type PlanItem} from './garage.ts';
 import {boxMM} from './geo.ts';
 import {
-  BAYS, CAR_Z, CLERESTORY, D, DOOR_H, DOOR_PANELS, DOOR_W, ENTRY, H, LIFT, PARAPET, ROOF, SKY_BAY, SKY_LINEAR, TRACK, W, ftIn,
+  BAYS, CAR_Z, CLERESTORY, D, DOOR_H, DOOR_PANELS, DOOR_W, DOORS, ENTRY, H, LIFT, LOUNGE, LOUNGE_X, PARAPET, ROOF, SKY_BAY, SKY_LINEAR, TRACK, W, X_E, X_MID, X_W, ftIn,
 } from './layout.ts';
 import {liftCarriage, liftStatic, poseLift, type LiftRig} from './lifts.ts';
 import {clay, glassMat, ledMat, shared, TONES, type ClayMaterial} from './materials.ts';
@@ -81,6 +81,8 @@ export class GarageEngine {
   private bake = new Bake();
   private bays: BayRig[] = [];
   private cars: CarRig[] = [];
+  private loungeDoor!: DoorRig;
+  private lounge: {group: THREE.Group; mats: ClayMaterial[]} | null = null;
   private tweens = new Set<(dt: number) => boolean>();
   private walker: Walker;
   private mode: Mode = 'orbit';
@@ -139,8 +141,8 @@ export class GarageEngine {
     s.shadow.bias = -0.0003;
     s.shadow.normalBias = 0.025;
     s.shadow.radius = 2;
-    Object.assign(s.shadow.camera, {left: -17, right: 17, top: 17, bottom: -17, near: 1, far: 140});
-    s.target.position.set(0, 1.5, -D / 2 + 1);
+    Object.assign(s.shadow.camera, {left: -20, right: 20, top: 20, bottom: -20, near: 1, far: 140});
+    s.target.position.set(X_MID, 1.5, -D / 2 + 1);
     this.scene.add(s, s.target);
 
     // Poche, as on the Mesa site: count the solids each pixel's ray enters through the cut, then cap.
@@ -228,6 +230,9 @@ export class GarageEngine {
       poseLift(lift);
       this.bays.push({i, x, lift, liftMat, door: this.buildDoor(x), q: Promise.resolve(), status: null, busy: 0});
     });
+    // The fifth bay is a lounge: its door stays shut, and the furniture loads like the cars.
+    this.loungeDoor = this.buildDoor(LOUNGE_X);
+    void this.loadLounge();
     for (const spec of CARS) {
       const mat = clay({vertexColors: true, color: 0xffffff, rough: 0.55});
       // A stand-in box the size of the car until its model arrives: it is never drawn, but gives
@@ -310,7 +315,7 @@ export class GarageEngine {
   private async runBake() {
     const t0 = performance.now();
     this.bake.onProgress = f => { this.bakeProgress = f; this.emit(); };
-    const proxy: THREE.Mesh[] = BAYS.map(x => new THREE.Mesh(boxMM(x - DOOR_W / 2, 0, 0.12, x + DOOR_W / 2, DOOR_H, 0.14)));
+    const proxy: THREE.Mesh[] = DOORS.map(x => new THREE.Mesh(boxMM(x - DOOR_W / 2, 0, 0.12, x + DOOR_W / 2, DOOR_H, 0.14)));
     proxy.forEach(m => m.updateMatrixWorld());
     const glass = [...this.scene.children.filter(o => (o as THREE.Mesh).isMesh && o.name === 'glass') as THREE.Mesh[], ...proxy];
     this.statics.forEach(m => m.updateMatrixWorld());
@@ -370,6 +375,12 @@ export class GarageEngine {
       const dy = 1.4 + b.door.open * 2.6;
       jobs.push({mat: b.door.mat, pts: [new THREE.Vector3(b.x, dy, -0.35), new THREE.Vector3(b.x - 3, dy, -0.35), new THREE.Vector3(b.x + 3, dy, -0.35)], boxes: []});
     }
+    if (this.lounge) {
+      const bb = new THREE.Box3().setFromObject(this.lounge.group), m = bb.getCenter(new THREE.Vector3());
+      const pts = [new THREE.Vector3(m.x, bb.max.y + 0.1, m.z), new THREE.Vector3(bb.max.x + 0.1, 0.5, m.z), new THREE.Vector3(m.x, 0.5, bb.max.z + 0.1), new THREE.Vector3(m.x, 0.5, bb.min.z - 0.1)];
+      for (const mat of this.lounge.mats) jobs.push({mat, pts, boxes: this.dynBoxes().map(o => o.box)});
+    }
+    if (this.loungeDoor) jobs.push({mat: this.loungeDoor.mat, pts: [-3, 0, 3].map(dx => new THREE.Vector3(LOUNGE_X + dx, 1.4, -0.35)), boxes: []});
     const res = await Promise.all(jobs.map(j => this.bake.probe(j.pts, j.boxes)));
     if (this.disposed) return;
     res.forEach((r, i) => {
@@ -426,7 +437,7 @@ export class GarageEngine {
   private async computeDF() {
     if (this.dfBusy) return;
     this.dfBusy = true; this.emit(true);
-    const step = 0.4, x0 = -W / 2 + 0.3, x1 = W / 2 - 0.3, z0 = -D + 0.75, z1 = -0.3, y = 0.85;
+    const step = 0.4, x0 = X_W + 0.3, x1 = X_E - 0.3, z0 = -D + 0.75, z1 = -0.3, y = 0.85;
     const nx = Math.round((x1 - x0) / step) + 1, nz = Math.round((z1 - z0) / step) + 1;
     const pts = new Float32Array(nx * nz * 3);
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) pts.set([x0 + ((x1 - x0) * i) / (nx - 1), y, z0 + ((z1 - z0) * j) / (nz - 1)], (j * nx + i) * 3);
@@ -600,6 +611,22 @@ export class GarageEngine {
 
   private loading = new Set<string>();
 
+  /** The lounge set in the fifth bay (blender/prep_lounge.py): Wells sectional, rug, coffee table. */
+  private async loadLounge() {
+    try {
+      const leather = clay({vertexColors: true, color: 0xffffff, rough: 0.5});
+      const matte = clay({vertexColors: true, color: 0xffffff, rough: 0.9});
+      const group = rigProp(await loadDetailed('furniture/wells-lounge.glb'), leather, matte);
+      if (this.disposed) return;
+      group.position.set(LOUNGE.x, 0, LOUNGE.z);
+      this.scene.add(group);
+      this.lounge = {group, mats: [leather, matte]};
+      this.queueProbe(); this.render();
+    } catch (e) {
+      console.warn('Could not load the lounge furniture', e);
+    }
+  }
+
   /** Swap a car's stand-in for its detailed model once the GLB has loaded. */
   private async loadCar(c: CarRig) {
     this.loading.add(c.spec.id); this.emit(true);
@@ -675,7 +702,7 @@ export class GarageEngine {
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.render();
   }
 
-  private insideGarage(p: THREE.Vector3) { return p.x > -W / 2 && p.x < W / 2 && p.z > -D && p.z < 0 && p.y > -0.2 && p.y < H; }
+  private insideGarage(p: THREE.Vector3) { return p.x > X_W && p.x < X_E && p.z > -D && p.z < 0 && p.y > -0.2 && p.y < H; }
 
   private loop = () => {
     this.frame = requestAnimationFrame(this.loop);
@@ -706,14 +733,14 @@ export class GarageEngine {
 
   view(p: Preset) {
     this.setMode('orbit');
-    const target = new THREE.Vector3(0, 1.6, -D / 2), c = this.camera, ctl = this.controls;
+    const target = new THREE.Vector3(X_MID, 1.6, -D / 2), c = this.camera, ctl = this.controls;
     if (p === 'inside') {
       target.set(-0.6, 0.9, -8.6);
       c.position.set(0.15, 3.95, -0.45);
     } else {
       const dir = {iso: new THREE.Vector3(-0.62, 0.78, 1), front: new THREE.Vector3(0, 0.14, 1), top: new THREE.Vector3(0, 1, 0.001)}[p].normalize();
-      const r = {iso: 31, front: 30, top: 36}[p];
-      target.set(0, p === 'top' ? 0 : p === 'iso' ? 0.6 : 2.2, p === 'iso' ? -D / 2 + 0.6 : -D / 2);
+      const r = {iso: 36, front: 36, top: 42}[p];
+      target.set(p === 'iso' ? X_MID - 3.5 : X_MID, p === 'top' ? 0 : p === 'iso' ? 0.6 : 2.2, p === 'iso' ? -D / 2 + 0.6 : -D / 2);
       c.position.copy(target).addScaledVector(dir, r);
     }
     c.fov = p === 'inside' ? 58 : 35; c.updateProjectionMatrix();
@@ -853,9 +880,9 @@ export const DF_RAMP = RAMP;
 
 /** Glazing areas, m2, for the daylight summary. */
 export const GLAZING = (() => {
-  const sky = BAYS.length * SKY_BAY.w * SKY_BAY.d + (SKY_LINEAR.x1 - SKY_LINEAR.x0) * (SKY_LINEAR.z1 - SKY_LINEAR.z0);
-  const clere = BAYS.length * DOOR_W * (CLERESTORY.y1 - 3.1) + 15.2 * (CLERESTORY.y1 - 3.05) + 2 * 8.8 * (CLERESTORY.y1 - CLERESTORY.y0);
-  const doors = BAYS.length * (DOOR_W - 0.26) * (DOOR_H - 0.52);
+  const sky = DOORS.length * SKY_BAY.w * SKY_BAY.d + (SKY_LINEAR.x1 - SKY_LINEAR.x0) * (SKY_LINEAR.z1 - SKY_LINEAR.z0);
+  const clere = DOORS.length * DOOR_W * (CLERESTORY.y1 - 3.1) + 15.2 * (CLERESTORY.y1 - 3.05) + 2 * 8.8 * (CLERESTORY.y1 - CLERESTORY.y0);
+  const doors = DOORS.length * (DOOR_W - 0.26) * (DOOR_H - 0.52);
   return {sky, clere, doors, floor: W * D, total: sky + clere + doors};
 })();
 void ENTRY; void PARAPET; void ROOF;

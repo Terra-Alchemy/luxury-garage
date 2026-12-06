@@ -1,16 +1,16 @@
 import {useEffect, useRef, type RefObject} from 'react';
 import type {PlanItem} from './garage.ts';
-import {BAYS, CAR_Z, D, LIFT, W, WALL} from './layout.ts';
+import {BAYS, CAR_Z, D, LIFT, LOUNGE_X, W, WALL, X_E, X_W} from './layout.ts';
 
 // "You are here" plan in the corner of the 3D view, as on the Mesa Townhomes site: here the plan
 // is drawn from the model itself (walls, casework, stair, lift posts and runways, the cars parked),
-// with the camera dot and a view cone. Doors at the bottom.
+// and the lounge in the fifth bay, with the camera dot and a view cone. Doors at the bottom.
 
 export type MapView = {x: number; z: number; fx: number; fz: number};
 export type MapFeed = (v: MapView) => void;
 
 const PAD = 1.2;
-const X0 = -W / 2 - WALL - PAD, X1 = W / 2 + WALL + PAD, Z0 = -D - WALL - PAD, Z1 = WALL + PAD + 1.5;
+const X0 = X_W - WALL - PAD, X1 = X_E + WALL + PAD, Z0 = -D - WALL - PAD, Z1 = WALL + PAD + 1.5;
 const PW = 280, S = PW / (X1 - X0), PH = Math.round((Z1 - Z0) * S);
 const CONE = 52, HALF = 38, EDGE = 7;
 const wedge = (() => {
@@ -42,7 +42,8 @@ export default function Minimap({feed, plan, cars, visible}: {feed: RefObject<Ma
           <stop offset="1" stopColor="#5e8a63" stopOpacity="0" />
         </radialGradient>
       </defs>
-      <rect className="mm-floor" x={px(-W / 2)} y={pz(-D)} width={W * S} height={D * S} />
+      <rect className="mm-floor" x={px(X_W)} y={pz(-D)} width={W * S} height={D * S} />
+      <text className="mm-bay" x={px(LOUNGE_X)} y={pz(0) + 11}>Lounge</text>
       {BAYS.map((x, i) => <g key={i}>
         {[-1, 1].map(s => <rect key={s} className="mm-run" x={px(x + s * LIFT.runC - LIFT.runW / 2)} y={pz(LIFT.runZ1)} width={LIFT.runW * S} height={(LIFT.runZ0 - LIFT.runZ1) * S} />)}
         <text className="mm-bay" x={px(x)} y={pz(0) + 11}>{i + 1}</text>
