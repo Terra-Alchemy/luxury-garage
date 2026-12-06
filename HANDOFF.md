@@ -32,7 +32,6 @@ local `main` there is stale, so use `origin/main`). Nothing is committed yet. Gi
   project's `.mcp.json`.
 
 ## Possible next steps
-- Better car shapes (they are rough loft massing).
 - An optional cut box for Blender, and a Cycles render of the interior to match the bake.
 
 ## Lifts: Rotary Direct Lift Pro Park 9 Plus (later the same day)
@@ -58,8 +57,8 @@ local `main` there is stale, so use `origin/main`). Nothing is committed yet. Gi
   - Decimates to the triangle budget and writes a Draco GLB.
 - Check each car with a side render: nose toward the back wall (-Z in three), wheels on the floor, report size close to the real car.
 - `src/model/detailed.ts` loads the GLBs (Draco decoder in `public/draco`).
-- `engine.setVariant(carId, variantId|null)` swaps a model into a slot. The Cars panel shows a Model picker and a CC-BY credit.
-- On the bay 3 lower slot: 992 GT3 (sohyalebret), classic 911 (PapaX007), 1964 911 (tonielpro520), Singer 911 (weecheehong), 930 Turbo (lionsharp).
+- The procedural massing cars are gone: `cars.ts` lists only the five Porsches, each with its GLB, size and credit. The engine puts an invisible box the car's size in its place, then swaps in the model when it loads (`loadCar`). The Cars panel credits each one.
+- Layout: bay 1 992 GT3 (sohyalebret), bay 2 Singer 911 (weecheehong), bay 3 930 Turbo (lionsharp), each parked under its lift; bay 4 has the 1964 911 (tonielpro520) on the lift and the classic 911 (PapaX007) under it. The lifts in bays 1-3 stay up, empty.
 - Detailed meshes get no poche or edge lines because they are not closed solids.
 
 ## Deploy

@@ -2,7 +2,6 @@ import {useEffect, useMemo, useRef, useState} from 'react';
 import {CARS} from './cars.ts';
 import {DF_RAMP, GarageEngine, GLAZING, type Mode, type Preset, type Snapshot} from './engine.ts';
 import {D, FT, H, LIFT, LIFT_TOP_RAISED, PARAPET, ROOF, W, ftIn} from './layout.ts';
-import {DETAILED} from './detailed.ts';
 import Minimap, {type MapCar, type MapFeed} from './Minimap.tsx';
 import {DAYS, FACING, hourLabel, type Day, type Facing} from './sun.ts';
 import {FLY_SPEED} from './walk.ts';
@@ -144,16 +143,16 @@ export default function ModelView() {
 type Eng = GarageEngine | null;
 
 function CarsTab({snap, eng, animate, setAnimate, speed, setSpeed, tags, setTags}: {snap: Snapshot | null; eng: Eng; animate: boolean; setAnimate: (v: boolean) => void; speed: number; setSpeed: (v: number) => void; tags: boolean; setTags: (v: boolean) => void}) {
-  const count = snap ? Object.values(snap.cars).filter(Boolean).length : 8;
+  const count = snap ? Object.values(snap.cars).filter(Boolean).length : CARS.length;
   return <>
     <header className="gp-head">
       <span className="kicker">Collection</span>
-      <h2>{count} of 8 cars</h2>
-      <p>Each bay stacks two: one on a four-post lift, one parked under it. Switch a car off and it drives out; on, and it comes back, with the lift and door working in the right order.</p>
+      <h2>{count} of {CARS.length} cars</h2>
+      <p>Five Porsches, one to a bay, and bay 4 stacks two classics: the 1964 911 on its lift, a later classic 911 under it. Switch a car off and it drives out; on, and it comes back, with the lift and door working in the right order.</p>
       <div className="gp-actions">
         <button type="button" onClick={() => eng?.allCars(true)}>All in</button>
         <button type="button" onClick={() => eng?.allCars(false)}>All out</button>
-        <button type="button" onClick={() => eng?.demo()} title="Every bay: both cars out, then back in">Run a cycle</button>
+        <button type="button" onClick={() => eng?.demo()} title="Every bay: its cars out, then back in">Run a cycle</button>
       </div>
     </header>
     {[1, 2, 3, 4].map(bay => {
@@ -162,23 +161,15 @@ function CarsTab({snap, eng, animate, setAnimate, speed, setSpeed, tags, setTags
         <div className="gp-bay-head"><b>Bay {bay}</b><span className={b?.status ? 'busy' : ''}>{b?.status ?? (b && b.lift > LIFT.rise - 0.01 ? 'Lift up' : b && b.lift < 0.01 ? 'Lift down' : '')}</span></div>
         {CARS.filter(c => c.bay === bay).sort((a, z) => (a.level === 'upper' ? -1 : z.level === 'upper' ? 1 : 0)).map(c => {
           const on = snap?.cars[c.id] ?? true;
-          const options = DETAILED.filter(d => d.slot === c.id);
-          const v = snap?.variants[c.id] ?? null, d = options.find(o => o.id === v);
+          const loading = snap?.loading.includes(c.id);
           return <div key={c.id} className={on ? 'gp-car on' : 'gp-car'}>
             <input type="checkbox" className="sw" checked={on} aria-label={`${c.make} ${c.model}`} onChange={e => eng?.setCar(c.id, e.target.checked)} />
             <span>
-              <b>{d?.make ?? c.make} <em>{d?.model ?? c.model}</em></b>
+              <b>{c.make} <em>{c.model}</em></b>
               <small>{c.level === 'upper' ? 'On the lift' : 'Under the lift'} · {ftIn(c.L)} long · {ftIn(c.H)} tall</small>
               <small className="note">{c.note}</small>
-              {options.length > 0 && <label className="gp-model">
-                <span>Model</span>
-                <select value={v ?? ''} disabled={!!snap?.loading} onChange={e => void eng?.setVariant(c.id, e.target.value || null)}>
-                  <option value="">Massing ({c.model})</option>
-                  {options.map(o => <option key={o.id} value={o.id}>{o.make} {o.model}, detailed</option>)}
-                </select>
-                {snap?.loading && options.some(o => o.id === snap.loading) && <small>Loading…</small>}
-              </label>}
-              {d && <small className="gp-credit">Model by <a href={d.url} target="_blank" rel="noreferrer">{d.author}</a>, {d.license}</small>}
+              {loading && <small>Loading the model…</small>}
+              <small className="gp-credit">Model by <a href={c.url} target="_blank" rel="noreferrer">{c.author}</a>, {c.license}</small>
             </span>
           </div>;
         })}

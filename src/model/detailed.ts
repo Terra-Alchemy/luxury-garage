@@ -4,30 +4,11 @@ import {DRACOLoader} from 'three/examples/jsm/loaders/DRACOLoader.js';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {TONES} from './materials.ts';
 
-// Detailed cars: downloaded models cleaned up in Blender (blender/prep_car.py, list in
-// assets/cars.json) into clay GLBs in public/cars. One can stand in for the massing model in a
-// slot. The Blender script names the materials by clay class and the wheels Wheel_FL/FR/RL/RR with
-// their origin at the hub; here each class becomes a vertex colour on the car's one clay material,
-// and each wheel goes on a spinner. These meshes are not closed solids, so the level cut shows them
-// open rather than capped.
-
-export type DetailedCar = {
-  id: string; slot: string; make: string; model: string;
-  author: string; license: string; url: string; file: string;
-};
-
-export const DETAILED: DetailedCar[] = [
-  {id: 'gt3-992', slot: 'gt3rs', make: 'Porsche', model: '911 GT3 (992)', author: 'sohyalebret', license: 'CC BY 4.0',
-    url: 'https://sketchfab.com/3d-models/porsche-911-gt3-2022-39df8be273464c6980171f5758bfde97', file: 'cars/gt3-992.glb'},
-  {id: '911-classic', slot: 'gt3rs', make: 'Porsche', model: '911 (classic)', author: 'PapaX007', license: 'CC BY 4.0',
-    url: 'https://sketchfab.com/3d-models/porsche-911-5eb2c59dd6f24b56af57d3e9fc29bf14', file: 'cars/911-classic.glb'},
-  {id: '911-1964', slot: 'gt3rs', make: 'Porsche', model: '911 (1964)', author: 'tonielpro520', license: 'CC BY 4.0',
-    url: 'https://sketchfab.com/3d-models/1964-porsche-911-ab60b9e064e645ab96aeabe7772e4d49', file: 'cars/911-1964.glb'},
-  {id: '911-singer', slot: 'gt3rs', make: 'Porsche', model: '911 Reimagined by Singer', author: 'weecheehong', license: 'CC BY 4.0',
-    url: 'https://sketchfab.com/3d-models/porsche-911-singer-30a53572d4384db88831b5198fe470d1', file: 'cars/911-singer.glb'},
-  {id: '930-turbo', slot: 'gt3rs', make: 'Porsche', model: '911 Turbo (930, 1975)', author: 'lionsharp', license: 'CC BY 4.0',
-    url: 'https://sketchfab.com/3d-models/free-1975-porsche-911-930-turbo-8568d9d14a994b9cae59499f0dbed21e', file: 'cars/930-turbo.glb'},
-];
+// Loader for the cars in cars.ts: downloaded models cleaned up in Blender (blender/prep_car.py,
+// list in assets/cars.json) into clay GLBs in public/cars. The Blender script names the materials
+// by clay class and the wheels Wheel_FL/FR/RL/RR with their origin at the hub; here each class
+// becomes a vertex colour on the car's one clay material, and each wheel goes on a spinner. These
+// meshes are not closed solids, so the level cut shows them open rather than capped.
 
 const TONE: Record<string, number> = {
   CarBody: TONES.car, CarDark: TONES.carDark, CarRubber: TONES.rubber, CarRim: TONES.rim, CarGlass: TONES.carGlass, CarLight: 0xdbe5e6,
@@ -36,13 +17,14 @@ const TONE: Record<string, number> = {
 let loader: GLTFLoader | null = null;
 const cache = new Map<string, Promise<THREE.Group>>();
 
-export function loadDetailed(d: DetailedCar) {
+/** The GLB at file (relative to the page), loaded once. */
+export function loadDetailed(file: string) {
   if (!loader) loader = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('./draco/'));
-  let p = cache.get(d.id);
+  let p = cache.get(file);
   if (!p) {
-    p = loader.loadAsync('./' + d.file).then(g => g.scene);
-    cache.set(d.id, p);
-    p.catch(() => cache.delete(d.id));
+    p = loader.loadAsync('./' + file).then(g => g.scene);
+    cache.set(file, p);
+    p.catch(() => cache.delete(file));
   }
   return p;
 }

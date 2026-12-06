@@ -3,8 +3,8 @@ import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js';
 import {CSS2DObject, CSS2DRenderer} from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import {GLTFExporter} from 'three/examples/jsm/exporters/GLTFExporter.js';
 import {Bake} from './bake.ts';
-import {buildCar, CARS, type CarSpec} from './cars.ts';
-import {DETAILED, loadDetailed, rigDetailed} from './detailed.ts';
+import {CARS, type CarSpec} from './cars.ts';
+import {loadDetailed, rigDetailed} from './detailed.ts';
 import {GarageBuilder, type PlanItem} from './garage.ts';
 import {boxMM} from './geo.ts';
 import {
@@ -26,7 +26,7 @@ export type SunSetting = {lat: number; day: number; hour: number; facing: number
 export type DFStats = {mean: number; min: number; max: number; over2: number; over1: number; points: number};
 export type Snapshot = {
   ready: boolean; bake: number; bakeSec: number; verts: number; mode: Mode;
-  cars: Record<string, boolean>; inside: Record<string, boolean>; variants: Record<string, string | null>; loading: string | null;
+  cars: Record<string, boolean>; inside: Record<string, boolean>; loading: string[];
   bays: {status: string | null; lift: number; busy: boolean; lowerIn: boolean}[];
   sun: {alt: number; az: number}; df: DFStats | null; dfBusy: boolean;
 };
@@ -42,7 +42,7 @@ const SUN_I = 3.2;
 type CarRig = {
   spec: CarSpec; group: THREE.Group; body: THREE.Mesh; wheels: THREE.Object3D[]; mat: ClayMaterial;
   want: boolean; inside: boolean; z: number; axF: number; axR: number; tag: CSS2DObject;
-  variant: string | null; nodes: THREE.Object3D[]; massing: {body: THREE.Mesh; wheels: THREE.Object3D[]};
+  nodes: THREE.Object3D[];
 };
 type DoorRig = {group: THREE.Group; panels: THREE.Object3D[]; open: number; mat: ClayMaterial};
 type BayRig = {i: number; x: number; lift: LiftRig; liftMat: ClayMaterial; upper?: CarRig; lower?: CarRig; door: DoorRig; q: Promise<void>; status: string | null; busy: number};
@@ -230,10 +230,13 @@ export class GarageEngine {
     });
     for (const spec of CARS) {
       const mat = clay({vertexColors: true, color: 0xffffff, rough: 0.55});
-      const {group, body, wheels} = buildCar(spec, mat);
-      for (const m of meshesIn(group)) { m.castShadow = m.receiveShadow = true; this.solidify(m, 35); }
+      // A stand-in box the size of the car until its model arrives: it is never drawn, but gives
+      // the walk, probes and dimensions something to measure.
+      const group = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(spec.W, spec.H, spec.L).translate(0, spec.H / 2, 0), mat);
+      body.visible = false;
       body.geometry.computeBoundingBox();
-      const zs = wheels.map(w => w.position.z);
+      group.add(body);
       const el = document.createElement('div');
       el.className = 'md-tag';
       el.innerHTML = `<b>${spec.make}</b> ${spec.model}`;
@@ -242,12 +245,12 @@ export class GarageEngine {
       tag.visible = false;
       group.add(tag);
       const bay = this.bays[spec.bay - 1];
-      const rig: CarRig = {spec, group, body, wheels, mat, want: true, inside: true, z: CAR_Z, axF: Math.min(...zs), axR: Math.max(...zs), tag,
-        variant: null, nodes: [body, ...wheels], massing: {body, wheels}};
+      const rig: CarRig = {spec, group, body, wheels: [], mat, want: true, inside: true, z: CAR_Z, axF: -spec.L * 0.3, axR: spec.L * 0.3, tag, nodes: [body]};
       if (spec.level === 'upper') bay.upper = rig; else bay.lower = rig;
       this.cars.push(rig);
       this.scene.add(group);
       this.poseCar(rig);
+      void this.loadCar(rig);
     }
   }
 
@@ -576,7 +579,7 @@ export class GarageEngine {
 
   allLifts(up: boolean) { this.bays.forEach((b, i) => { if (up || !b.lower?.inside) this.liftTo(i, up); }); }
 
-  /** Run every bay through a full cycle: both cars out, then back in. */
+  /** Run every bay through a full cycle: its cars out, then back in. */
   demo() {
     for (const b of this.bays) {
       this.enqueue(b, async () => {
@@ -595,41 +598,27 @@ export class GarageEngine {
   setAnimate(on: boolean) { this.animate = on; }
   setSpeed(x: number) { this.speed = x; }
 
-  private loading: string | null = null;
+  private loading = new Set<string>();
 
-  /** Put a detailed model in a car's place (null for the massing model). */
-  async setVariant(id: string, variant: string | null) {
-    const c = this.cars.find(x => x.spec.id === id);
-    if (!c || c.variant === variant) return;
-    let parts: {root: THREE.Object3D; body: THREE.Mesh; wheels: THREE.Object3D[]} | null = null;
-    if (variant) {
-      const d = DETAILED.find(x => x.id === variant);
-      if (!d) return;
-      this.loading = variant; this.emit(true);
-      try {
-        const scene = await loadDetailed(d);
-        parts = rigDetailed(scene, c.mat);
-      } catch (e) {
-        console.warn(`Could not load ${d.file}`, e);
-        this.loading = null; this.emit(true);
-        return;
-      } finally {
-        if (this.loading === variant) this.loading = null;
-      }
+  /** Swap a car's stand-in for its detailed model once the GLB has loaded. */
+  private async loadCar(c: CarRig) {
+    this.loading.add(c.spec.id); this.emit(true);
+    try {
+      const parts = rigDetailed(await loadDetailed(c.spec.file), c.mat);
       if (this.disposed) return;
+      for (const o of c.nodes) c.group.remove(o);
+      c.nodes = [parts.root]; c.body = parts.body; c.wheels = parts.wheels;
+      c.group.add(parts.root);
+      const zs = c.wheels.map(w => w.position.z);
+      if (zs.length) { c.axF = Math.min(...zs); c.axR = Math.max(...zs); }
+      c.tag.position.y = c.body.geometry.boundingBox!.max.y + 0.25;
+      this.poseCar(c);
+      this.queueProbe(); this.updateDims(); this.render();
+    } catch (e) {
+      console.warn(`Could not load ${c.spec.file}`, e);
+    } finally {
+      this.loading.delete(c.spec.id); this.emit(true);
     }
-    for (const o of c.nodes) c.group.remove(o);
-    if (parts) { c.nodes = [parts.root]; c.body = parts.body; c.wheels = parts.wheels; }
-    else { c.nodes = [c.massing.body, ...c.massing.wheels]; c.body = c.massing.body; c.wheels = c.massing.wheels; }
-    c.group.add(...c.nodes);
-    c.variant = variant;
-    const zs = c.wheels.map(w => w.position.z);
-    if (zs.length) { c.axF = Math.min(...zs); c.axR = Math.max(...zs); }
-    const d = variant ? DETAILED.find(x => x.id === variant)! : null;
-    (c.tag.element as HTMLElement).innerHTML = `<b>${d?.make ?? c.spec.make}</b> ${d?.model ?? c.spec.model}`;
-    c.tag.position.y = c.body.geometry.boundingBox!.max.y + 0.25;
-    this.poseCar(c);
-    this.queueProbe(); this.updateDims(); this.render(); this.emit(true);
   }
 
   setTags(on: boolean) { this.tagsOn = on; for (const c of this.cars) c.tag.visible = on && c.group.visible; this.render(); }
@@ -793,10 +782,9 @@ export class GarageEngine {
     if (!force && performance.now() - this.emitAt < 90) return;
     this.emitAt = performance.now(); this.emitDirty = false;
     const cars: Record<string, boolean> = {}, inside: Record<string, boolean> = {};
-    const variants: Record<string, string | null> = {};
-    for (const c of this.cars) { cars[c.spec.id] = c.want; inside[c.spec.id] = c.inside; variants[c.spec.id] = c.variant; }
+    for (const c of this.cars) { cars[c.spec.id] = c.want; inside[c.spec.id] = c.inside; }
     this.onState({
-      ready: this.bake.ready, bake: this.bakeProgress, bakeSec: this.bakeSec, verts: this.bake.n, mode: this.mode, cars, inside, variants, loading: this.loading,
+      ready: this.bake.ready, bake: this.bakeProgress, bakeSec: this.bakeSec, verts: this.bake.n, mode: this.mode, cars, inside, loading: [...this.loading],
       bays: this.bays.map(b => ({status: b.status, lift: b.lift.y, busy: b.busy > 0, lowerIn: !!b.lower?.inside})),
       sun: this.sunInfo, df: this.df?.stats ?? null, dfBusy: this.dfBusy,
     });
