@@ -12,13 +12,14 @@ const ftIn = (m: number) => { const i = Math.round(m / 0.0254); return `${Math.f
 const TOUR = ['gable 3-4', 'gable elevation', 'long side', 'doors', 'lounge', 'lounge interior', 'glass run', 'linear planter', 'coffee table',
   'chair 3/4', 'library', 'kitchen', 'bays interior', 'lift', 'work zone', 'storage wall', 'olive', 'skylight roof', 'door ram'];
 const label = (n: string) => n.charAt(0).toUpperCase() + n.slice(1);
-// The cars are downloaded models (CC BY 4.0), painted in Blender: credited as their licence asks.
+// The cars and the laptop are downloaded models (CC BY 4.0), repainted in Blender: credited as their licence asks.
 const CREDITS: [string, string, string][] = [
   ['Porsche 911 GT3 (992)', 'sohyalebret', 'https://sketchfab.com/3d-models/porsche-911-gt3-2022-39df8be273464c6980171f5758bfde97'],
   ['Porsche 911 Reimagined by Singer', 'weecheehong', 'https://sketchfab.com/3d-models/porsche-911-singer-30a53572d4384db88831b5198fe470d1'],
   ['Porsche 911 Turbo (930, 1975)', 'lionsharp', 'https://sketchfab.com/3d-models/free-1975-porsche-911-930-turbo-8568d9d14a994b9cae59499f0dbed21e'],
   ['Porsche 911 (classic)', 'PapaX007', 'https://sketchfab.com/3d-models/porsche-911-5eb2c59dd6f24b56af57d3e9fc29bf14'],
   ['Porsche 911 (1964)', 'tonielpro520', 'https://sketchfab.com/3d-models/1964-porsche-911-ab60b9e064e645ab96aeabe7772e4d49'],
+  ['MacBook Pro 14" (2021)', 'akshatmittal', 'https://sketchfab.com/3d-models/2021-macbook-pro-14-m1-pro-m1-max-f6b0b940fb6a4286b18a674ef32af2d3'],
 ];
 
 // The 3D view and its controls: a views menu at the bottom left (the cameras from the Blender

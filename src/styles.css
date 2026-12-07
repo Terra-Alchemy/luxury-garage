@@ -92,6 +92,8 @@ a{color:inherit}
 .gp-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
 .gp-actions button{font-size:11px;padding:6px 10px;border-radius:7px;border:1px solid #d3ddc4;color:#4b6747;background:#fff;cursor:pointer}
 .gp-actions button:hover{background:#f0f5e7}
+.gp-actions + .gp-actions{margin-top:6px}
+.gp-door{border-bottom:1px dashed #e3e8da;border-radius:9px 9px 0 0}
 .gp-bay{display:grid;gap:2px;padding-top:8px;border-top:1px solid #e3e8da}
 .gp-bay-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:11px}
 .gp-bay-head b{font-size:9px;letter-spacing:1.6px;text-transform:uppercase;color:var(--label)}

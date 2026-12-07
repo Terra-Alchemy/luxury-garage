@@ -118,6 +118,7 @@ export class AframeViewer {
       if (meta.rig?.doors) {
         this.rig = new GarageRig(model, meta.rig, () => { this.set({garage: this.rig!.state()}); this.render(); }, this.gains, [this.clip]);
         this.set({garage: this.rig.state()});
+        if (import.meta.env.DEV) (window as unknown as {__rig: GarageRig}).__rig = this.rig;   // for poking at it from devtools
       }
       // The building's middle, from the joined atlas of the shell and roof (the site around it is far larger).
       model.updateMatrixWorld(true);
