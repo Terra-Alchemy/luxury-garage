@@ -20,6 +20,13 @@ export default function Garage({rig, state}: {rig: GarageRig | null; state: Gara
         <button type="button" onClick={() => rig?.allDoors(false)}>Close all doors</button>
       </div>
     </header>
+    {state.lounge !== null && <section className="gp-bay">
+      <div className="gp-bay-head"><b>Lounge</b><span>The glass bay by the sectional</span></div>
+      <label className={state.lounge ? 'gp-car gp-door on' : 'gp-car gp-door'}>
+        <input type="checkbox" className="sw" checked={state.lounge} onChange={e => rig?.setLounge(e.target.checked)} />
+        <span><b>Door</b><small>{state.lounge ? 'Open' : 'Shut'}</small></span>
+      </label>
+    </section>}
     {bays.map(b => <section key={b.bay} className="gp-bay">
       <div className="gp-bay-head"><b>Bay {b.bay}</b><span className={b.status ? 'busy' : ''}>{b.status ?? (b.liftDown ? 'Lift down' : '')}</span></div>
       {b.door !== null && <label className={b.door ? 'gp-car gp-door on' : 'gp-car gp-door'}>
@@ -32,11 +39,5 @@ export default function Garage({rig, state}: {rig: GarageRig | null; state: Gara
           <span><b>{c.name}</b><small>{!c.inside ? 'Out on the apron' : c.upper ? 'On the lift' : state.cars.some(o => o.bay === b.bay && o.upper) ? 'Under the lift' : 'On the floor'}</small></span>
         </label>)}
     </section>)}
-    {state.lounge !== null && <section className="gp-bay">
-      <label className={state.lounge ? 'gp-car on' : 'gp-car'}>
-        <input type="checkbox" className="sw" checked={state.lounge} onChange={e => rig?.setLounge(e.target.checked)} />
-        <span><b>Lounge door</b><small>The glass door by the sectional</small></span>
-      </label>
-    </section>}
   </div>;
 }
