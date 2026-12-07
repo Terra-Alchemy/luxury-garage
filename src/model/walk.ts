@@ -1,10 +1,14 @@
 import * as THREE from 'three';
 import {MeshBVH} from 'three-mesh-bvh';
 
+/** A moving part to bump into: its BVH, built in the frame of the object that carries it. */
+export type Collider = {bvh: MeshBVH; object: THREE.Object3D};
+
 // First-person walk and free fly. The body is a capsule (feet to eye) pushed out of the model's
 // triangles through a BVH (three-mesh-bvh's character-controller method), so you can walk the
 // floor, sit against the sofa and stop at the glass, but not pass through walls. Flying moves the
-// eye along the view with no gravity or collision.
+// eye along the view with no gravity or collision. Moving parts (doors, lift carriages, cars) are
+// colliders of their own, each tested in its own frame as it stands.
 
 const RADIUS = 0.25;
 const EYE = 1.6;
@@ -27,7 +31,7 @@ export class Walker {
   yaw = 0;
   pitch = 0;
 
-  constructor(private bvh: () => MeshBVH | null) {}
+  constructor(private bvh: () => MeshBVH | null, private movers: () => Collider[] = () => []) {}
 
   /** Stand on the floor at (x, floorY, z), looking along yaw (radians, 0 = -z). */
   place(x: number, floorY: number, z: number, yaw: number, pitch = 0) {
@@ -109,9 +113,10 @@ export class Walker {
   private cap = new THREE.Vector3();
   private moved = new THREE.Line3();
 
-  /** Push the capsule out of every triangle it overlaps, then read the push as floor or wall. */
-  private collide(bvh: MeshBVH, dt: number) {
-    const s = this.moved.copy(this.seg), before = s.start.clone();
+  private inv = new THREE.Matrix4();
+
+  /** Push segment s out of every triangle of bvh it comes within RADIUS of (s in the BVH's frame). */
+  private push(bvh: MeshBVH, s: THREE.Line3) {
     this.box.makeEmpty().expandByPoint(s.start).expandByPoint(s.end);
     this.box.min.addScalar(-RADIUS); this.box.max.addScalar(RADIUS);
     bvh.shapecast({
@@ -125,6 +130,18 @@ export class Walker {
         }
       },
     });
+  }
+
+  /** Push the capsule out of every triangle it overlaps, then read the push as floor or wall. */
+  private collide(bvh: MeshBVH, dt: number) {
+    const s = this.moved.copy(this.seg), before = s.start.clone();
+    this.push(bvh, s);
+    for (const c of this.movers()) {            // rigid frames: distances hold, so push in the part's frame
+      this.inv.copy(c.object.matrixWorld).invert();
+      s.applyMatrix4(this.inv);
+      this.push(c.bvh, s);
+      s.applyMatrix4(c.object.matrixWorld);
+    }
     const delta = s.start.clone().sub(before);
     this.onFloor = delta.y > Math.abs(dt * this.velocity.y * 0.25);
     const off = Math.max(0, delta.length() - 1e-5);

@@ -5,23 +5,26 @@ import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {MeshBVH} from 'three-mesh-bvh';
 import {FLY_SPEED, Walker} from './walk.ts';
+import {GarageRig, type GarageState, type RigMeta} from './rig.ts';
 
 // The A-frame garage viewer. The model is the Blender study (blender/aframe_study.py), baked by
 // blender/export_web.py: its light is Cycles' (sun, sky and interior lights, with bounce), so the
 // page draws no lights of its own. Ordinary surfaces carry a lightmap atlas on their second UV set,
 // dense ones (plants, cacti, cars) carry the light per vertex (_irr), and procedural colours baked
 // per vertex come as _alb. The only live lighting is reflection: an environment captured from the
-// baked model itself, specular only, so chrome, glass, marble and metal still catch the room.
+// baked model itself, specular only, so chrome, glass, marble and metal still catch the room. The doors,
+// lifts and cars move (rig.ts).
 
 export type Mode = 'orbit' | 'walk' | 'fly';
 export type Cam = {name: string; pos: number[]; target: number[]; hfov: number | null; ortho: number | null};
 type Lightmap = {file: string; scale: number; size: number};
-type Meta = {models: string[]; samples: number; atlas: number; lightmaps: Record<string, Lightmap>; sun: number[]; cameras: Cam[]; built: string};
+type Meta = {models: string[]; samples: number; atlas: number; lightmaps: Record<string, Lightmap>; sun: number[]; cameras: Cam[]; built: string; rig?: RigMeta};
 /** The floor plan for the corner map: a picture of the model cut at hand height, and the ground it covers (x across, z down). */
 export type Plan = {url: string; x0: number; z0: number; x1: number; z1: number};
 /** Where the camera stands on the plan and which way it looks. */
 export type MapView = {x: number; z: number; fx: number; fz: number};
-export type Snapshot = {mode: Mode; loaded: number; ready: boolean; error: string | null; cameras: Cam[]; samples: number; walkReady: boolean; plan: Plan | null};
+export type Snapshot = {mode: Mode; loaded: number; ready: boolean; error: string | null; cameras: Cam[]; samples: number; walkReady: boolean; plan: Plan | null; garage: GarageState | null};
+export const WALK_FOV = 100; // degrees across, the default in walk and fly
 
 const BASE = './aframe/';
 const SKY = new THREE.Color().setRGB(0.66, 0.74, 0.84, THREE.LinearSRGBColorSpace);
@@ -52,7 +55,10 @@ export class AframeViewer {
   private hfov = 60;
   private mats: THREE.MeshStandardMaterial[] = [];
   private saved = {pos: new THREE.Vector3(), target: new THREE.Vector3(), hfov: 60};
-  private state: Snapshot = {mode: 'orbit', loaded: 0, ready: false, error: null, cameras: [], samples: 0, walkReady: false, plan: null};
+  private state: Snapshot = {mode: 'orbit', loaded: 0, ready: false, error: null, cameras: [], samples: 0, walkReady: false, plan: null, garage: null};
+  private rig: GarageRig | null = null;
+  private gains = new Map<string, {value: number}>();
+  private walkFov = WALK_FOV;
   private ro: ResizeObserver;
   private cleanup: (() => void)[] = [];
   center = new THREE.Vector3();
@@ -73,7 +79,7 @@ export class AframeViewer {
     this.controls.enableDamping = true;
     this.controls.maxPolarAngle = Math.PI * 0.495;
     this.controls.addEventListener('change', () => this.render());
-    this.walker = new Walker(() => this.bvh);
+    this.walker = new Walker(() => this.bvh, () => this.rig?.colliders() ?? []);
 
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(host);
@@ -109,6 +115,10 @@ export class AframeViewer {
       for (const g of parts) model.add(g.scene);
       this.prepare(model, lms);
       this.scene.add(model);
+      if (meta.rig?.doors) {
+        this.rig = new GarageRig(model, meta.rig, () => { this.set({garage: this.rig!.state()}); this.render(); }, this.gains, [this.clip]);
+        this.set({garage: this.rig.state()});
+      }
       // The building's middle, from the joined atlas of the shell and roof (the site around it is far larger).
       model.updateMatrixWorld(true);
       const box = new THREE.Box3();
@@ -134,13 +144,16 @@ export class AframeViewer {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh) return;
       // glTF node extras land on the node, which is the parent group when a mesh has several materials
-      const ud: {lm?: string; vlm?: number; glass?: number} = {};
+      const ud: {lm?: string; vlm?: number; glass?: number; move?: string} = {};
       for (let p: THREE.Object3D | null = mesh; p && p !== root; p = p.parent) for (const [k, v] of Object.entries(p.userData)) if (!(k in ud)) (ud as Record<string, unknown>)[k] = v;
       const g = mesh.geometry;
       const lmKey = ud.lm !== undefined && lms.has(String(ud.lm)) && g.attributes.uv1 ? String(ud.lm) : null;
       const vIrr = !lmKey && !!g.attributes._irr;
       const src = mesh.material as THREE.MeshStandardMaterial;
-      const key = `${src.uuid}|${lmKey ?? (vIrr ? 'v' : '-')}`;
+      // a car (body or wheel) gets its own materials, with a light gain for when it drives out into the sun
+      const carId = vIrr && ud.move && /^(car|wheel):/.test(ud.move) ? ud.move.split(':')[1] : null;
+      const gain = carId ? this.gains.get(carId) ?? this.gains.set(carId, {value: 1}).get(carId)! : null;
+      const key = `${src.uuid}|${lmKey ?? (vIrr ? 'v' : '-')}${carId ? '|' + carId : ''}`;
       let m = cache.get(key);
       if (!m) {
         m = src.clone();
@@ -162,10 +175,11 @@ export class AframeViewer {
           }
           if (valb) sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n${vemit ? '' : 'diffuseColor.rgb *= vAlb;'}`);
           if (vemit) sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance = vAlb;');
+          if (gain) { sh.uniforms.uGain = gain; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uGain;'); }
           sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_maps>', (lit ? SPEC_ONLY : THREE.ShaderChunk.lights_fragment_maps)
-            + (vIrr ? '\n#if defined( RE_IndirectDiffuse )\n irradiance += vIrr * PI;\n#endif\n' : ''));
+            + (vIrr ? `\n#if defined( RE_IndirectDiffuse )\n irradiance += vIrr * PI${gain ? ' * uGain' : ''};\n#endif\n` : ''));
         };
-        m.customProgramCacheKey = () => key.split('|')[1] + (valb ? 'a' : '') + (vemit ? 'e' : '') + (lit ? 'L' : '');
+        m.customProgramCacheKey = () => key.split('|')[1] + (valb ? 'a' : '') + (vemit ? 'e' : '') + (lit ? 'L' : '') + (gain ? 'g' : '');
         cache.set(key, m);
         this.mats.push(m);
       }
@@ -202,6 +216,7 @@ export class AframeViewer {
       if (!m.isMesh) return;
       const mat = m.material as THREE.MeshStandardMaterial;
       if (mat.alphaTest > 0) return; // leaves: walk through them
+      if (m.userData.noCollide || GarageRig.moving(m)) return; // moving parts collide on their own (rig.colliders)
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', m.geometry.attributes.position.clone());
       g.setIndex(m.geometry.index ? m.geometry.index.clone() : [...Array(m.geometry.attributes.position.count).keys()]);
@@ -239,6 +254,7 @@ export class AframeViewer {
     let moving = false;
     if (this.mode !== 'orbit') { moving = this.walker.moving(); this.walker.update(dt, this.camera); }
     else moving = this.controls.update();
+    if (this.rig?.update(dt)) moving = true;
     if (this.needs || moving) {
       this.renderer.toneMappingExposure = this.exposure;
       this.renderer.render(this.scene, this.camera);
@@ -332,7 +348,7 @@ export class AframeViewer {
     if (this.mode === 'orbit') {
       this.saved.pos.copy(c.position); this.saved.target.copy(this.controls.target); this.saved.hfov = this.hfov;
       this.controls.enabled = false;
-      this.hfov = 80; this.applyFov();
+      this.hfov = this.walkFov; this.applyFov();
     }
     if (m === 'orbit') {
       w.clearKeys();
@@ -374,6 +390,9 @@ export class AframeViewer {
   setExposure(ev: number) { this.exposure = 2 ** ev; this.render(); }
   setReflections(k: number) { this.reflections = k; for (const m of this.mats) m.envMapIntensity = k; this.render(); }
   setFlySpeed(v: number) { this.walker.flySpeed = v; }
+  setWalkFov(deg: number) { this.walkFov = deg; if (this.mode !== 'orbit') { this.hfov = deg; this.applyFov(); this.render(); } }
+  /** The doors, lifts and cars (null until the model is in, or if the bake has no rig). */
+  get garage() { return this.rig; }
   static readonly FLY = FLY_SPEED;
 
   private bindInput() {
