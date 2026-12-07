@@ -292,8 +292,9 @@ export class AframeViewer {
     cam.updateMatrixWorld();
 
     const ink = new THREE.MeshBasicMaterial({color: INK, side: THREE.BackSide, clippingPlanes: [this.clip]});
-    const meshes: [THREE.Mesh, THREE.Material][] = [];
-    model.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) meshes.push([m, m.material as THREE.Material]); });
+    // each mesh with its material and its own visibility (the rig hides parts it isn't using), put back after
+    const meshes: [THREE.Mesh, THREE.Material, boolean][] = [];
+    model.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) meshes.push([m, m.material as THREE.Material, m.visible]); });
     const saved = {clip: this.clip.constant, pr: r.getPixelRatio(), auto: r.autoClear, exp: r.toneMappingExposure, bg: this.scene.background};
     this.clip.constant = PLAN_CUT;
     r.setPixelRatio(1); r.setSize(pw, ph, false);
@@ -306,8 +307,8 @@ export class AframeViewer {
     }
     r.render(this.scene, cam);
     // 2: the model over it, pushed back slightly so it loses to the ink only on the same face
-    for (const [m, mat] of meshes) {
-      m.visible = true; m.material = mat;
+    for (const [m, mat, vis] of meshes) {
+      m.visible = vis; m.material = mat;
       mat.polygonOffset = true; mat.polygonOffsetFactor = 1; mat.polygonOffsetUnits = 4;
     }
     r.autoClear = false;
