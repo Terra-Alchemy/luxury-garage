@@ -64,6 +64,27 @@ a{color:inherit}
 .md-more{position:relative;display:flex;gap:2px}
 .md-more>button{display:grid;place-items:center;padding:0 9px}
 .md-pop{position:absolute;right:0;bottom:calc(100% + 12px);width:210px;display:grid;gap:12px;padding:14px;background:#fbfbf5f7;border:1px solid #dfe4d5;border-radius:12px;box-shadow:0 10px 30px -16px #23402f66;backdrop-filter:blur(8px)}
+/* cars and doors */
+.md-garage{width:290px;gap:10px;max-height:min(70vh,620px);overflow:auto}
+.md-garage header b{font:17px/1.2 var(--serif);color:var(--green)}
+.md-garage header p{margin:4px 0 0;font-size:11px;color:#6f8064;line-height:1.45}
+.gp-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.gp-actions button{font-size:11px;padding:6px 10px;border-radius:7px;border:1px solid #d3ddc4;color:#4b6747;background:#fff;cursor:pointer}
+.gp-actions button:hover{background:#f0f5e7}
+.gp-bay{display:grid;gap:2px;padding-top:8px;border-top:1px solid #e3e8da}
+.gp-bay-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:11px}
+.gp-bay-head b{font-size:9px;letter-spacing:1.6px;text-transform:uppercase;color:var(--label)}
+.gp-bay-head span{color:#8a997c;font-size:10.5px;text-align:right}
+.gp-bay-head span.busy{color:#9a7a55;font-weight:600}
+.gp-car{display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:start;padding:6px 8px;border-radius:9px;cursor:pointer;transition:background .12s}
+.gp-car:hover{background:#eef1e5}
+.gp-car b{display:block;font-size:12px;font-weight:600;color:#7d867e}
+.gp-car.on b{color:var(--green)}
+.gp-car small{display:block;font-size:10.5px;color:#8a997c;margin-top:1px}
+input.sw{appearance:none;-webkit-appearance:none;width:30px;height:18px;border-radius:9px;background:#d6dccb;position:relative;margin:1px 0 0;cursor:pointer;transition:background .15s;flex:none}
+input.sw::after{content:'';position:absolute;left:2px;top:2px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 2px #0003;transition:left .15s}
+input.sw:checked{background:var(--green)}
+input.sw:checked::after{left:14px}
 .md-map{position:absolute;right:20px;bottom:22px;pointer-events:none;border-radius:8px;box-shadow:0 0 0 1px #dfe4d5,0 8px 24px -12px #23402f80;background:#f7f8f3}
 .md-map img{display:block;border-radius:8px}
 .md-map svg{position:absolute;inset:0;overflow:visible}
