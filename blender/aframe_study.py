@@ -1981,10 +1981,16 @@ if not ARGS.blocks and os.path.exists(lp):
             p.name = "Wells lounge"
             for o in objs:
                 origin_to_foot(o)                  # rug, sectional, etc.: gizmos on the pieces, not the file origin
-            for _n, _dx in (("FURN_L1_Sofa", 0.475), ("FURN_L1_LivingRug", 0.409)):   # as the client set them
+            for _n, _dx in (("FURN_L1_Sofa", 0.475), ("SOFT_L1_Sofa", 0.475), ("FURN_L1_LivingRug", 0.409)):   # as the client set them
                 _o = bpy.data.objects.get(_n)
                 if _o:
                     _o.matrix_world = Matrix.Translation((_dx, 0, 0)) @ _o.matrix_world
+            # the sectional is a frame and its cushions: hang the cushions on the frame so they move as one
+            _fr, _cu = bpy.data.objects.get("FURN_L1_Sofa"), bpy.data.objects.get("SOFT_L1_Sofa")
+            if _fr and _cu:
+                bpy.context.view_layer.update()
+                _mw = _cu.matrix_world.copy(); _cu.parent = _fr; _cu.matrix_world = _mw
+                _fr.name = "Sectional"; _cu.name = "Sectional cushions"
             lounge_ok = True
     except Exception as e:
         print("lounge import failed", e)
@@ -4796,6 +4802,67 @@ def macbook(c, rot, ang=112):
     return [(base, al, False), (lid, al, False), (kb, keys, False), (scr, glass, False), do, (nb, glass, False)]
 
 
+MBP_GLB = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "models", "macbook-pro-14.glb")
+# The scan's own materials (Sketchfab's random names), sorted onto the four laptop materials; the rest go by tone.
+MBP_GLASS = {"SELuppcPLrlTpBi", "ZpTrUizuxJQUyzW", "CGiumILqqSMVyeb", "jRMWtdSAaujlvUA", "iPZiEncThgnBMJv"}
+MBP_DARK = {"HpEeGHRuOqfcIZU", "PCfVLhSpFVCvRmc", "yVmFXNTCIwNkqVT", "SKOFticEGTqECbB"}
+MBP_DROP = {"BczvixNfkWQzRzZ"}                              # a 10% clear cover over the camera
+MBP_DISPLAY, MBP_LEGENDS = "UpOvKwLUUXPmnPU", "NQXltfOcKPZPQdI"
+
+
+def macbook_glb(c, rot):
+    """The 14" MacBook Pro scan (akshatmittal, CC BY 4.0), open at ~111 degrees toward -y like macbook(), its
+    parts recoloured in space grey with the lit display; returns mesh objects, already in place, for potted()."""
+    if ARGS.blocks or not os.path.exists(MBP_GLB):
+        return None
+    al, keys, glass, disp = laptop_mats()
+    mats0, imgs0 = set(bpy.data.materials), set(bpy.data.images)
+    objs = import_glb(MBP_GLB, C_PROG)
+    bpy.context.view_layer.update()
+    T = Matrix.Translation(Vector(c)) @ Matrix.Rotation(rot, 4, "Z") @ Matrix.Translation((0, -0.0065, 0.0127))
+    out = []
+    for o in objs:
+        if o.type != "MESH":
+            continue
+        src = [s.material for s in o.material_slots]
+        nm = src[0].name.split(".")[0] if src and src[0] else ""
+        if nm in MBP_DROP:
+            continue
+        me = o.data.copy(); me.transform(o.matrix_world)            # scan units are metres, z up, base under z=0
+        if nm == MBP_DISPLAY:                                       # the panel: UVs across it and up the lid
+            vs = [v.co for v in me.vertices]
+            x0, x1 = min(v.x for v in vs), max(v.x for v in vs); z0, z1 = min(v.z for v in vs), max(v.z for v in vs)
+            while me.uv_layers:
+                me.uv_layers.remove(me.uv_layers[0])
+            uv = me.uv_layers.new(name="UVMap")
+            for l in me.loops:
+                v = vs[l.vertex_index]; uv.data[l.index].uv = ((v.x - x0) / (x1 - x0), (v.z - z0) / (z1 - z0))
+            m = disp
+        elif nm == MBP_LEGENDS:                                     # key legends, lifted off the key tops
+            for v in me.vertices:
+                v.co.z += 0.0002
+            m = al
+        elif nm in MBP_GLASS:
+            m = glass
+        elif nm in MBP_DARK:
+            m = keys
+        else:
+            p = next((n for n in src[0].node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None) if src and src[0] and src[0].node_tree else None
+            col = p.inputs["Base Color"].default_value if p else (0.3, 0.3, 0.3, 1)
+            m = al if 0.2126 * col[0] + 0.7152 * col[1] + 0.0722 * col[2] >= 0.2 else keys
+        me.transform(T)
+        me.materials.clear(); me.materials.append(m)
+        me.polygons.foreach_set("material_index", [0] * len(me.polygons))
+        n = bpy.data.objects.new("_mbp", me); C_PROG.objects.link(n); out.append(n)
+    for o in objs:
+        bpy.data.objects.remove(o, do_unlink=True)
+    for m in [m for m in bpy.data.materials if m not in mats0 and m.users == 0]:
+        bpy.data.materials.remove(m)
+    for i in [i for i in bpy.data.images if i not in imgs0 and i.users == 0]:
+        bpy.data.images.remove(i)
+    return out
+
+
 def cup_and_saucer(c, rot):
     """A white porcelain cappuccino cup (6 oz) with a loop handle, on its saucer, a cappuccino with crema in it."""
     cx, cy, cz = c; por = glaze_mat("Cup porcelain", (0.88, 0.87, 0.85), 0.12)
@@ -4855,7 +4922,8 @@ _ruv.data.foreach_set("uv", [c for i in _rl for c in ((_rgo.data.vertices[i].co.
 potted("Rug (arc lines)", (_rcx, _rcy, 0.0), [_rgo])
 
 _TX, _TY, _TZ = CT_C[0] + CT_DX, CT_C[1], CT_H              # table centre, top
-_mb = potted("MacBook Pro", (_TX + 0.13, _TY + 0.2, _TZ), macbook((_TX + 0.13, _TY + 0.2, _TZ), math.radians(100)))
+_mbc = (_TX + 0.13, _TY + 0.2, _TZ)
+_mb = potted("MacBook Pro", _mbc, macbook_glb(_mbc, math.radians(100)) or macbook(_mbc, math.radians(100)))
 _cs = potted("Coffee cup and saucer", (_TX + 0.27, _TY - 0.3, _TZ), cup_and_saucer((_TX + 0.27, _TY - 0.3, _TZ), math.radians(-30)))
 
 
@@ -5139,6 +5207,19 @@ SC.camera = CAMS["gable"][0]
 C_LBL.hide_render = True
 for o in C_SITE.objects:
     o.hide_render = False
+# Placements set by hand in Blender (blender/placements.json: object name -> world matrix, written from the open
+# file by blender/capture_placements.py), applied last so a rebuild keeps what was moved.
+_pf = os.path.join(os.path.dirname(os.path.abspath(__file__)), "placements.json")
+if os.path.exists(_pf):
+    with open(_pf) as f:
+        for _n, _m in json.load(f).items():
+            _o = bpy.data.objects.get(_n)
+            if _o:
+                _o.matrix_world = Matrix([_m[0:4], _m[4:8], _m[8:12], _m[12:16]])
+            else:
+                print("placement: no object", _n)
+
+
 # how the moving parts move, for the web export (blender/export_web.py), in Blender coordinates
 bpy.context.scene["web_rig"] = json.dumps(dict(
     doors=DOOR_RIG, lifts=LIFT_RIG, door_w=DOOR_W, door_h=DOOR_H, car_y=CAR_Y,

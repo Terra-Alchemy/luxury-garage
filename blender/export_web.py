@@ -126,6 +126,88 @@ for o in bpy.data.objects:                                # the five cars, for t
         o["car"] = 1
         o["move"] = "wheel:%s:%s" % (cid, wheel) if wheel else "car:%s" % cid
 
+
+def wheel_parts_from_bodies():
+    """The car scans keep rims (and on some, tyres) in the body, so only a plain tyre turned and the wheels
+    looked still. Every loose piece lying wholly inside a wheel's drum, centred on its hub (rim, tyre, disc) or
+    small and near it (lug nuts), moves to that wheel; calipers sit off the hub and stay on the body, as do
+    glass and lamps."""
+    import bmesh
+    vols = {}
+    for o in bpy.data.objects:
+        mv = o.get("move", "")
+        if o.type == "MESH" and mv.startswith("wheel:") and o not in drop and len(o.data.vertices):
+            ws = np.array([o.matrix_world @ v.co for v in o.data.vertices])
+            lo_, hi_ = ws.min(0), ws.max(0)
+            cid_ = mv.split(":")[1]
+            a = vols.setdefault(cid_, {}).setdefault(mv, [lo_, hi_])
+            a[0], a[1] = np.minimum(a[0], lo_), np.maximum(a[1], hi_)
+    for o in [o for o in bpy.data.objects if o.type == "MESH" and o.get("move", "").startswith("car:") and o not in drop]:
+        cid_ = o["move"][4:]
+        if cid_ not in vols:
+            continue
+        wv = []
+        for mv, (lo_, hi_) in vols[cid_].items():
+            c = (lo_ + hi_) / 2
+            wv.append((mv, lo_[0] - 0.06, hi_[0] + 0.06, c[1], c[2], max(hi_[1] - lo_[1], hi_[2] - lo_[2]) / 2 * 1.04))
+        rim = {i for i, s in enumerate(o.material_slots)
+               if not (s.material and any(k in s.material.name.lower() for k in ("glass", "lamp")))}
+        if not rim:
+            continue
+        bm = bmesh.new(); bm.from_mesh(o.data); bm.verts.ensure_lookup_table(); bm.faces.ensure_lookup_table()
+        M = o.matrix_world
+        W = [M @ v.co for v in bm.verts]
+        seen, tag = set(), {}
+        for f in bm.faces:
+            if f.index in seen or f.material_index not in rim:
+                continue
+            isl, st = [], [f]; seen.add(f.index)
+            while st:                                              # the loose piece, through shared vertices
+                g = st.pop(); isl.append(g)
+                for v in g.verts:
+                    for h in v.link_faces:
+                        if h.index not in seen and h.material_index in rim:
+                            seen.add(h.index); st.append(h)
+            vs = {v.index for g in isl for v in g.verts}
+            P = np.array([W[i] for i in vs]); lo_, hi_ = P.min(0), P.max(0); ctr = (lo_ + hi_) / 2
+            tyre = all(o.material_slots[g.material_index].material.name.split(".")[0] in ("Tyre", "Car wheels") for g in isl)
+            for mv, x0, x1, cy, cz, r in wv:
+                off = ((ctr[1] - cy) ** 2 + (ctr[2] - cz) ** 2) ** 0.5
+                if not (tyre or off < 0.2 * r or (max(hi_ - lo_) < 0.08 and off < 0.6 * r)):
+                    continue
+                if (lo_[0] >= x0 and hi_[0] <= x1
+                        and (((P[:, 1] - cy) ** 2 + (P[:, 2] - cz) ** 2) <= r * r).all()):
+                    for g in isl:
+                        tag[g.index] = mv
+                    break
+        bm.free()
+        for mv in sorted(set(tag.values())):
+            idx = [i for i, m in tag.items() if m == mv]
+            sel = [False] * len(o.data.polygons)
+            for i in idx:
+                sel[i] = True
+            vl = bpy.context.view_layer
+            for x in vl.objects:
+                x.select_set(False)
+            o.select_set(True); vl.objects.active = o
+            bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="DESELECT")
+            bpy.ops.object.mode_set(mode="OBJECT")
+            o.data.polygons.foreach_set("select", sel)
+            bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.separate(type="SELECTED")
+            bpy.ops.object.mode_set(mode="OBJECT")
+            for n in bpy.context.selected_objects:
+                if n is not o:
+                    n["move"] = mv; n["car"] = 1; n.name = "Wheel part " + mv
+            # face indices shift once a piece leaves: re-read the tags for the rest from scratch
+            return True
+    return False
+
+
+for _k in range(40):                                        # one piece of one body per pass, till none is left
+    if not wheel_parts_from_bodies():
+        break
+    log("wheel parts: moved a rim/tyre set from a body")
+
 # meshes to export: modifiers applied, single user, world space, unparented
 dg = bpy.context.evaluated_depsgraph_get()
 MESHES = []
@@ -259,15 +341,37 @@ for o in MESHES:
             MK[s.material.name] = kind(s.material)
 log("material kinds", {k: sorted(n for n, v in MK.items() if v == k) for k in set(MK.values())})
 
+def obj_kinds(o):
+    return {MK.get(s.material.name, "const") for s in o.material_slots if s.material} or {"const"}
+
+
+# A scan planted in a pot is one object (plant, pot, gravel). The scan makes it dense, so it would all be lit
+# and coloured per vertex, and a pot's gravel (a disc of a few dozen vertices) would come out as radial smears.
+# Split the scan from the rest, so the pot and gravel take an atlas and a baked texture of their own.
+for o in list(MESHES):
+    ks = obj_kinds(o)
+    if "ms" in ks and ks - {"ms"} and not o.get("car"):
+        select_only([o])
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_all(action="DESELECT")
+        for i, s in enumerate(o.material_slots):
+            if s.material and MK.get(s.material.name) == "ms":
+                o.active_material_index = i
+                bpy.ops.object.material_slot_select()
+        bpy.ops.mesh.separate(type="SELECTED")
+        bpy.ops.object.mode_set(mode="OBJECT")
+        parts = list(bpy.context.selected_objects)
+        bpy.ops.object.material_slot_remove_unused()
+        for p in parts:
+            if p not in MESHES:
+                MESHES.append(p)
+        log("scan split", o.name, "->", [p.name for p in parts])
+
 AREA = {}
 for o in MESHES:
     a = np.zeros(len(o.data.polygons))
     o.data.polygons.foreach_get("area", a)
     AREA[o.name] = float(a.sum())
-
-
-def obj_kinds(o):
-    return {MK.get(s.material.name, "const") for s in o.material_slots if s.material} or {"const"}
 
 
 def coll(o):

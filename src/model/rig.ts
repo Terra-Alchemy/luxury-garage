@@ -20,7 +20,7 @@ export type RigCar = {id: string; key: string; bay: number; upper: boolean; pos:
 export type RigMeta = {doors: RigDoor[]; lifts: RigLift[]; cars: RigCar[]; door_w: number; door_h: number};
 
 export type CarState = {id: string; name: string; bay: number; upper: boolean; want: boolean; inside: boolean};
-export type BayState = {bay: number; status: string | null; busy: boolean; liftDown: boolean};
+export type BayState = {bay: number; status: string | null; busy: boolean; liftDown: boolean; door: boolean | null};
 export type GarageState = {cars: CarState[]; bays: BayState[]; lounge: boolean | null; speed: number};
 
 export const CAR_NAMES: Record<string, string> = {
@@ -33,10 +33,11 @@ export const CAR_NAMES: Record<string, string> = {
 const OUT_NEAR = 6.0;   // m in front of the wall where a car parks on the apron
 const OUT_FAR = 11.5;   // ... and the car from under a stacker lift, further out so the one above can follow
 const SUN_GAIN = 2.1;   // how much brighter a car reads out in the sun than where it was baked
+const OPEN_BAYS = [2, 3, 4];   // bays whose door stands open when the model loads
 const ease = (t: number) => t * t * (3 - 2 * t);
 const Y = new THREE.Vector3(0, 1, 0);
 
-type Door = {d: RigDoor; pivot: THREE.Object3D; open: number; rams: {a: THREE.Vector3; b0: THREE.Vector3; bar: number; parts: THREE.Mesh[]}[]};
+type Door = {d: RigDoor; pivot: THREE.Object3D; open: number; want: boolean; rams: {a: THREE.Vector3; b0: THREE.Vector3; bar: number; parts: THREE.Mesh[]}[]};
 type Ramp = {r: RigLift['ramps'][number]; pivot: THREE.Object3D};
 type Lift = {l: RigLift; pivot: THREE.Object3D; cable: THREE.Object3D | null; ramps: Ramp[]; down: number};
 type Car = {c: RigCar; pivot: THREE.Object3D; wheels: {pivot: THREE.Object3D; r: number}[]; z: number; want: boolean; inside: boolean;
@@ -81,9 +82,8 @@ export class GarageRig {
         const parts = [steel, steel, chrome, steel].map(m => { const p = new THREE.Mesh(unit, m); p.userData.noCollide = true; root.add(p); return p; });
         return {a: new THREE.Vector3(...r.a), b0: new THREE.Vector3(...r.b), bar: r.bar, parts};
       });
-      const door: Door = {d, pivot, open: 0, rams};
+      const door: Door = {d, pivot, open: 0, want: false, rams};
       this.doors.push(door);
-      this.poseDoor(door);
     }
     for (const l of rig.lifts) {
       const pivot = hang(l.key, new THREE.Vector3(0, 0, 0));
@@ -124,7 +124,9 @@ export class GarageRig {
       const upper = this.cars.find(c => c.c.bay === n && c.c.upper) ?? null;
       const lower = this.cars.find(c => c.c.bay === n && !c.c.upper) ?? null;
       this.bays.push({bay: n, door, lift, upper, lower, q: Promise.resolve(), busy: 0, status: null});
+      if (door && OPEN_BAYS.includes(n)) { door.want = true; door.open = 1; }
     }
+    for (const d of this.doors) this.poseDoor(d);
     for (const b of this.bays) for (const c of [b.upper, b.lower]) if (c) {
       c.outZ = this.wallZ + (c === b.lower && b.upper ? OUT_FAR : OUT_NEAR) - c.c.pos[2];
       this.poseCar(c);
@@ -265,14 +267,18 @@ export class GarageRig {
     return (!b.upper || b.upper.want === b.upper.inside) && (!b.lower || b.lower.want === b.lower.inside);
   }
 
-  /** Bring a bay to the cars wanted in it, in the order a stacker garage allows. Switches flipped while the
-   *  door is up are taken in the same opening. */
+  /** Bring a bay to the cars wanted in it, in the order a stacker garage allows, then its door to where its
+   *  switch says. Switches flipped while the door is up are taken in the same opening. */
   private async reconcile(b: Bay) {
-    if (this.settled(b)) return;
-    this.say(b, 'Opening the door');
-    await this.moveDoor(b.door, 1);
-    for (let i = 0; i < 4 && !this.settled(b); i++) await this.shuffle(b);
-    this.say(b, 'Closing the door'); await this.moveDoor(b.door, 0);
+    if (!this.settled(b)) {
+      if (b.door && b.door.open < 0.999) { this.say(b, 'Opening the door'); await this.moveDoor(b.door, 1); }
+      for (let i = 0; i < 4 && !this.settled(b); i++) await this.shuffle(b);
+    }
+    const d = b.door;
+    if (d && Math.abs(d.open - (d.want ? 1 : 0)) > 1e-3) {
+      this.say(b, d.want ? 'Opening the door' : 'Closing the door');
+      await this.moveDoor(d, d.want ? 1 : 0);
+    }
     this.say(b, null);
   }
 
@@ -310,6 +316,17 @@ export class GarageRig {
 
   allCars(on: boolean) { for (const c of this.cars) this.setCar(c.c.id, on); }
 
+  /** A bay's door: open, or shut once no car is on its way through it. */
+  setDoor(bay: number, open: boolean) {
+    const b = this.bays.find(x => x.bay === bay);
+    if (!b?.door || b.door.want === open) return;
+    b.door.want = open;
+    this.changed();
+    this.enqueue(b, () => this.reconcile(b));
+  }
+
+  allDoors(open: boolean) { for (const b of this.bays) this.setDoor(b.bay, open); }
+
   /** Every bay: its cars out, then back in. */
   cycle() {
     for (const b of this.bays) {
@@ -340,7 +357,7 @@ export class GarageRig {
       speed: this.speed,
       lounge: lounge ? lounge.open > 0.5 : null,
       cars: this.cars.map(c => ({id: c.c.id, name: CAR_NAMES[c.c.id] ?? c.c.id, bay: c.c.bay, upper: c.c.upper, want: c.want, inside: c.inside})),
-      bays: this.bays.map(b => ({bay: b.bay, status: b.status, busy: b.busy > 0, liftDown: !!b.lift && b.lift.down > 0.01})),
+      bays: this.bays.map(b => ({bay: b.bay, status: b.status, busy: b.busy > 0, liftDown: !!b.lift && b.lift.down > 0.01, door: b.door ? b.door.want : null})),
     };
   }
 
