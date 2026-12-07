@@ -5,37 +5,37 @@
   "aframe-landscape.glb",
   "aframe-cars.glb"
  ],
- "samples": 4096,
- "atlas": 4096,
+ "samples": 8192,
+ "atlas": 6144,
  "lightmaps": {
   "1": {
    "file": "aframe-lm-1.webp",
-   "scale": 1.64429,
-   "size": 4096
+   "scale": 1.60287,
+   "size": 6144
   },
   "3": {
    "file": "aframe-lm-3.webp",
-   "scale": 0.86303,
-   "size": 4096
+   "scale": 0.82393,
+   "size": 6144
   },
   "m": {
    "file": "aframe-lm-m.webp",
-   "scale": 1.52169,
+   "scale": 1.44225,
    "size": 2048
-  },
-  "2": {
-   "file": "aframe-lm-2.webp",
-   "scale": 1.60214,
-   "size": 4096
   },
   "0": {
    "file": "aframe-lm-0.webp",
-   "scale": 3.74086,
-   "size": 4096
+   "scale": 5.12543,
+   "size": 6144
+  },
+  "2": {
+   "file": "aframe-lm-2.webp",
+   "scale": 1.6002,
+   "size": 6144
   },
   "ground": {
    "file": "aframe-lm-ground.webp",
-   "scale": 1.50129,
+   "scale": 1.5013,
    "size": 2048
   }
  },
@@ -1142,5 +1142,5 @@
   "door_w": 3.048,
   "door_h": 3.048
  },
- "built": "2026-12-07 12:26"
+ "built": "2026-12-07 13:16"
 }
