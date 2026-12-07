@@ -64,7 +64,9 @@ a{color:inherit}
 .md-more{position:relative;display:flex;gap:2px}
 .md-more>button{display:grid;place-items:center;padding:0 9px}
 .md-pop{position:absolute;right:0;bottom:calc(100% + 12px);width:210px;display:grid;gap:12px;padding:14px;background:#fbfbf5f7;border:1px solid #dfe4d5;border-radius:12px;box-shadow:0 10px 30px -16px #23402f66;backdrop-filter:blur(8px)}
-.md-views{position:relative;display:flex;align-items:center;gap:2px}
+.md-views{position:absolute;left:18px;bottom:18px;display:flex;align-items:center;gap:2px;padding:5px;background:#fbfbf5f2;border:1px solid #dfe4d5;border-radius:12px;box-shadow:0 8px 24px -14px #23402f66;backdrop-filter:blur(8px);z-index:5}
+/* Too narrow to sit beside the centred toolbar: stack above it on the left */
+@media(max-width:1079px){.md-views{bottom:72px}}
 .md-views-btn{display:flex;align-items:center;gap:7px;height:30px;padding:0 10px 0 9px;border-radius:7px;font-size:11.5px;color:var(--green);font-weight:600;background:var(--sage);min-width:150px}
 .md-views-btn span{flex:1;text-align:left;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .md-views-btn>svg:last-child{opacity:.6;transition:transform .15s}
@@ -73,7 +75,7 @@ a{color:inherit}
 .md-views-btn.on>svg:last-child{transform:rotate(180deg)}
 .md-step{display:grid;place-items:center;width:26px;height:30px;border-radius:7px;color:#6d7f63}
 .md-step:hover{background:#eef1e5;color:var(--green)}
-.md-menu{position:absolute;left:50%;bottom:calc(100% + 12px);transform:translateX(-50%);width:250px;max-height:min(460px,calc(100vh - 200px));display:flex;flex-direction:column;background:#fbfbf5f7;border:1px solid #dfe4d5;border-radius:12px;box-shadow:0 10px 30px -16px #23402f66;backdrop-filter:blur(8px);z-index:6;overflow:hidden}
+.md-menu{position:absolute;left:0;bottom:calc(100% + 10px);width:250px;max-height:min(460px,calc(100vh - 200px));display:flex;flex-direction:column;background:#fbfbf5f7;border:1px solid #dfe4d5;border-radius:12px;box-shadow:0 10px 30px -16px #23402f66;backdrop-filter:blur(8px);z-index:6;overflow:hidden}
 .md-menu-list{overflow:auto;padding:6px;display:grid;gap:2px;align-content:start}
 .md-menu-group{display:grid;gap:1px}
 .md-menu-label{padding:10px 10px 4px;font-size:9px;letter-spacing:1.6px;text-transform:uppercase;color:var(--label);font-weight:600}
@@ -97,7 +99,7 @@ a{color:inherit}
   .md-cut input{display:none}
   .md-cut>span{min-width:0}
   .md-seg button,.md-more>button{padding:0 8px}
-  .md-views{position:static}
+  .md-views{left:12px;bottom:104px}
   .md-views-btn{min-width:0}
   .md-views-btn span{max-width:96px}
   .md-keys{flex-wrap:wrap;justify-content:center;gap:4px 14px;max-width:calc(100% - 24px);border-radius:12px;bottom:auto;top:12px}

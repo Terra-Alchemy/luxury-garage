@@ -20,8 +20,8 @@ const CREDITS: [string, string, string][] = [
   ['Porsche 911 (1964)', 'tonielpro520', 'https://sketchfab.com/3d-models/1964-porsche-911-ab60b9e064e645ab96aeabe7772e4d49'],
 ];
 
-// The 3D view and its controls along the bottom: navigation, a views menu (the cameras from the
-// Blender study, with the model credits), level cut and display settings.
+// The 3D view and its controls: a views menu at the bottom left (the cameras from the Blender
+// study, with the model credits), and navigation, level cut and display settings centred below.
 export default function ModelView() {
   const hostRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -93,40 +93,40 @@ export default function ModelView() {
 
     {snap?.plan && <Minimap viewer={eng.current} plan={snap.plan} hidden={current === 'Plan' && mode === 'orbit'} />}
 
+    <div className="md-views" ref={menuRef} role="group" aria-label="Views">
+      <button type="button" className="md-step" aria-label="Previous view" title="Previous view" onClick={() => step(-1)}>
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M7.5 2.5 4 6l3.5 3.5" /></svg>
+      </button>
+      <button type="button" className={menu ? 'md-views-btn on' : 'md-views-btn'} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(o => !o)} title="Choose a view">
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round"><path d="M1.5 5.5h2.2l1.3-2h6l1.3 2h2.2v8h-13z" /><circle cx="8" cy="9.2" r="2.4" /></svg>
+        <span>{label(current)}</span>
+        <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M2 6.5 5 3.5l3 3" /></svg>
+      </button>
+      <button type="button" className="md-step" aria-label="Next view" title="Next view" onClick={() => step(1)}>
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M4.5 2.5 8 6 4.5 9.5" /></svg>
+      </button>
+      {menu && <div className="md-menu" role="menu" aria-label="Views">
+        <div className="md-menu-list">
+          <div className="md-menu-group">{['Overview', 'Plan'].map(item)}</div>
+          <span className="md-menu-label">Walk-through</span>
+          <div className="md-menu-group">{tour.map(c => item(c.name))}</div>
+          {rest.length > 0 && <>
+            <span className="md-menu-label">More</span>
+            <div className="md-menu-group">{rest.map(c => item(c.name))}</div>
+          </>}
+        </div>
+        <details className="md-menu-credits">
+          <summary>Credits</summary>
+          <ul>
+            {CREDITS.map(([car, by, url]) => <li key={url}>{car}: model by <a href={url} target="_blank" rel="noreferrer">{by}</a>, CC BY 4.0, reduced to clay</li>)}
+            <li>Plants from Quixel Megascans.</li>
+          </ul>
+        </details>
+      </div>}
+    </div>
     <div className="md-bar" role="toolbar" aria-label="3D view controls">
       <div className="md-seg" role="group" aria-label="Navigation">
         {(['orbit', 'walk', 'fly'] as Mode[]).map(m => <button key={m} type="button" disabled={!snap?.ready} className={mode === m ? 'on' : ''} aria-pressed={mode === m} onClick={() => eng.current?.setMode(m)}>{{orbit: 'Orbit', walk: 'Walk', fly: 'Fly'}[m]}</button>)}
-      </div>
-      <div className="md-views" ref={menuRef}>
-        <button type="button" className="md-step" aria-label="Previous view" title="Previous view" onClick={() => step(-1)}>
-          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M7.5 2.5 4 6l3.5 3.5" /></svg>
-        </button>
-        <button type="button" className={menu ? 'md-views-btn on' : 'md-views-btn'} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(o => !o)} title="Choose a view">
-          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round"><path d="M1.5 5.5h2.2l1.3-2h6l1.3 2h2.2v8h-13z" /><circle cx="8" cy="9.2" r="2.4" /></svg>
-          <span>{label(current)}</span>
-          <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M2 6.5 5 3.5l3 3" /></svg>
-        </button>
-        <button type="button" className="md-step" aria-label="Next view" title="Next view" onClick={() => step(1)}>
-          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M4.5 2.5 8 6 4.5 9.5" /></svg>
-        </button>
-        {menu && <div className="md-menu" role="menu" aria-label="Views">
-          <div className="md-menu-list">
-            <div className="md-menu-group">{['Overview', 'Plan'].map(item)}</div>
-            <span className="md-menu-label">Walk-through</span>
-            <div className="md-menu-group">{tour.map(c => item(c.name))}</div>
-            {rest.length > 0 && <>
-              <span className="md-menu-label">More</span>
-              <div className="md-menu-group">{rest.map(c => item(c.name))}</div>
-            </>}
-          </div>
-          <details className="md-menu-credits">
-            <summary>Credits</summary>
-            <ul>
-              {CREDITS.map(([car, by, url]) => <li key={url}>{car}: model by <a href={url} target="_blank" rel="noreferrer">{by}</a>, CC BY 4.0, reduced to clay</li>)}
-              <li>Plants from Quixel Megascans.</li>
-            </ul>
-          </details>
-        </div>}
       </div>
       <div className="md-cut" role="group" aria-label="Level cut">
         <span>Cut <b>{cut >= MAX_CUT ? 'Off' : ftIn(cut * FT)}</b></span>
