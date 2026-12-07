@@ -735,6 +735,182 @@ def tile_uvs(ob, size):
 MAT["terrazzo_floor"] = terrazzo_floor_mat()
 
 
+# ------------------------------------------------------------------ herringbone clay pavers
+# The driveway apron and the patio off the glass gable (the covered porch and 14'-0" past the frame) are
+# clay brick pavers, slim 2-1/4" x 8" bricks laid in a 45 deg herringbone like an old courtyard: each brick
+# its own terracotta, some flashed darker, some with a lime bloom, a little moss in the sand joints. Every
+# field is edged with a soldier course. Both are drawn with numpy into seamless tiles kept as images (as the
+# terrazzo is), so the joints stay crisp on the web.
+HB_W, HB_L, HB_J = 0.057, 0.203, 0.005       # brick face width and length, sand joint (metres)
+HB_P = (HB_W + HB_J, HB_L + HB_J)            # the laying module, brick plus joint
+HB_NX, HB_NY = 24, 7                          # herringbone repeats across one tile (about 2.10 x 2.06 m)
+HB_TILE = (HB_NX * HB_P[0] * 2 ** 0.5, HB_NY * HB_P[1] * 2 ** 0.5)
+HB_SN = 36                                    # soldier bricks along one border tile (2.23 m)
+HB_STILE = (HB_SN * HB_P[0], HB_P[1])
+HB_PX = 2048
+HB_REV = 1                                    # bump to redraw the tiles
+
+
+def _pnoise(rng, ny, nx, cells):
+    """Smooth value noise that wraps at the tile edges: a cells x cells random grid, eased bilinear."""
+    import numpy as np
+    g = rng.random((cells, cells)).astype(np.float32)
+    def axis(n):
+        t = (np.arange(n) + 0.5) / n * cells
+        i0 = np.floor(t).astype(int) % cells
+        f = (t - np.floor(t)).astype(np.float32)
+        return i0, (i0 + 1) % cells, f * f * (3 - 2 * f)
+    y0, y1, fy = axis(ny); x0, x1, fx = axis(nx)
+    a = g[y0][:, x0] * (1 - fx) + g[y0][:, x1] * fx
+    b = g[y1][:, x0] * (1 - fx) + g[y1][:, x1] * fx
+    return a * (1 - fy)[:, None] + b * fy[:, None]
+
+
+def _paver_shade(rng, key, edge, nb):
+    """Colour (linear) and height (0..1) of laid bricks, given each pixel's brick (key) and its distance in
+    metres inside that brick's face (edge < 0 in the joints)."""
+    import numpy as np
+    ny, nx = key.shape
+    base = np.array([0.44, 0.12, 0.05], np.float32)
+    tone = rng.normal(1.0, 0.13, nb).astype(np.float32)
+    hue = rng.normal(0.0, 0.10, nb).astype(np.float32)
+    dark = rng.random(nb) < 0.16
+    bloom = np.where(rng.random(nb) < 0.35, rng.uniform(0.15, 0.42, nb), rng.uniform(0.0, 0.1, nb)).astype(np.float32)
+    lift = rng.normal(0.0, 0.004, nb).astype(np.float32)          # each brick a touch proud or sunk
+    bcol = base[None, :] * tone[:, None]
+    bcol[:, 1] *= 1 + hue; bcol[:, 2] *= 1 + hue * 1.4
+    bcol[dark] *= np.array([0.58, 0.55, 0.62], np.float32)
+    k = np.maximum(key, 0)
+    col = bcol[k]
+    cloud = _pnoise(rng, ny, nx, 24) * 0.7 + _pnoise(rng, ny, nx, 90) * 0.3
+    bl = np.clip(bloom[k] * np.clip((cloud - 0.25) * 2.0, 0, 1.0), 0, 0.45)
+    col = col * (1 - bl[..., None]) + np.array([0.62, 0.59, 0.54], np.float32) * bl[..., None]
+    grit = rng.random((ny, nx)).astype(np.float32)
+    col *= (0.9 + 0.2 * grit)[..., None]
+    col[grit > 0.985] *= 0.55
+    e = np.clip(edge / 0.003, 0, 1)                                 # worn arrises: darker, rounded over
+    col *= (0.82 + 0.18 * e)[..., None]
+    joint = (edge < 0) | (key < 0)
+    jc = np.array([0.36, 0.33, 0.28], np.float32) * (0.75 + 0.5 * _pnoise(rng, ny, nx, 96))[..., None]
+    moss = (_pnoise(rng, ny, nx, 30) * 0.8 + _pnoise(rng, ny, nx, 220) * 0.2) > 0.72
+    jc[moss] = np.array([0.07, 0.10, 0.035], np.float32)
+    col[joint] = jc[joint]
+    h = np.where(joint, 0.0, 0.55 + 0.45 * np.sqrt(e) + lift[k] * 20 + (grit - 0.5) * 0.06)
+    return col, np.clip(h, 0, 1).astype(np.float32)
+
+
+def herringbone_tile(n):
+    """One seamless tile of 45 deg herringbone, row 0 at v = 0. In the pattern's own frame a brick lies along
+    x at s*a + t*b (a = (w, w), b = (l, -l)) and its partner stands along y beside it; turned 45 deg, a and b
+    fall on the tile's axes, so whole numbers of each make the tile seamless, and (s mod NX, t mod NY, which)
+    names every brick in it. The herringbone's spines run along v."""
+    import numpy as np
+    rng = np.random.default_rng(1907)
+    w, l = HB_P
+    X = ((np.arange(n) + 0.5) / n * HB_TILE[0])[None, :].repeat(n, 0)
+    Y = ((np.arange(n) + 0.5) / n * HB_TILE[1])[:, None].repeat(n, 1)
+    s, t = X / (2 ** 0.5 * w), -Y / (2 ** 0.5 * l)
+    px, py = s * w + t * l, s * w - t * l
+    s0, t0 = np.floor(s).astype(int), np.floor(t).astype(int)
+    key = np.full((n, n), -1, np.int64); edge = np.full((n, n), -1.0, np.float32)
+    for ds in range(-1, 4):
+        for dt in range(-2, 2):
+            si, ti = s0 - ds, t0 - dt
+            qx, qy = px - (si * w + ti * l), py - (si * w - ti * l)
+            for which, (x0, x1, y0, y1) in enumerate(((0, l, 0, w), (l, l + w, w - l, w))):
+                inside = (qx >= x0) & (qx < x1) & (qy >= y0) & (qy < y1)
+                d = np.minimum(np.minimum(qx - x0, x1 - qx), np.minimum(qy - y0, y1 - qy)) - HB_J / 2
+                k = ((si % HB_NX) * HB_NY + (ti % HB_NY)) * 2 + which
+                key = np.where(inside, k, key); edge = np.where(inside, d, edge)
+    return _paver_shade(rng, key, edge, HB_NX * HB_NY * 2)
+
+
+def soldier_tile(n):
+    """A soldier course: bricks side by side along u, each running the full width across v."""
+    import numpy as np
+    rng = np.random.default_rng(1908)
+    nv = max(8, round(n * HB_STILE[1] / HB_STILE[0]))
+    u = ((np.arange(n) + 0.5) / n * HB_STILE[0])[None, :].repeat(nv, 0)
+    v = ((np.arange(nv) + 0.5) / nv * HB_STILE[1])[:, None].repeat(n, 1)
+    i = np.floor(u / HB_P[0])
+    qu, qv = u - i * HB_P[0], v
+    edge = np.minimum(np.minimum(qu, HB_P[0] - qu), np.minimum(qv, HB_P[1] - qv)) - HB_J / 2
+    return _paver_shade(rng, i.astype(np.int64) % HB_SN, edge.astype(np.float32), HB_SN)
+
+
+def _save_tile(path, rgb_lin, h):
+    import numpy as np
+    ny, nx = h.shape
+    c = np.clip(rgb_lin, 0, 1)
+    srgb = np.where(c <= 0.0031308, c * 12.92, 1.055 * np.power(c, 1 / 2.4) - 0.055)
+    for p_, arr in ((path, srgb), (path.replace(".png", "-height.png"), np.repeat(h[..., None], 3, -1))):
+        img = bpy.data.images.new("paver tile", nx, ny, alpha=False)
+        a = np.concatenate([np.round(arr * 255) / 255, np.ones((ny, nx, 1))], -1).astype(np.float32)
+        img.pixels.foreach_set(a.ravel())
+        img.filepath_raw = p_; img.file_format = "PNG"; img.save()
+        bpy.data.images.remove(img)
+
+
+def paver_mat(kind):
+    """Clay paver material from the drawn tile: colour on Base Color (the web keeps it), height as bump."""
+    path = os.path.join(ROOT, "exports", "aframe", "models", "paver-%s-%d-r%d.png" % (kind, HB_PX, HB_REV))
+    if not os.path.exists(path):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        _save_tile(path, *(herringbone_tile if kind == "herringbone" else soldier_tile)(HB_PX))
+    m, nt, out = new_mat("Brick pavers %s" % kind)
+    N, L = nt.nodes, nt.links
+    t = N.new("ShaderNodeTexImage"); t.image = bpy.data.images.load(path, check_existing=True)
+    t.interpolation = "Cubic"
+    th = N.new("ShaderNodeTexImage"); th.image = bpy.data.images.load(path.replace(".png", "-height.png"), check_existing=True)
+    th.image.colorspace_settings.name = "Non-Color"
+    b = N.new("ShaderNodeBsdfPrincipled")
+    b.inputs["Roughness"].default_value = 0.85
+    bp = N.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = 0.6; bp.inputs["Distance"].default_value = 0.004
+    L.new(th.outputs[0], bp.inputs["Height"]); L.new(bp.outputs[0], b.inputs["Normal"])
+    L.new(t.outputs[0], b.inputs["Base Color"]); L.new(b.outputs[0], out.inputs[0])
+    m.diffuse_color = (0.5, 0.2, 0.12, 1)
+    return m
+
+
+MAT["paver"] = paver_mat("herringbone")
+MAT["paver_edge"] = paver_mat("soldier")
+PV = HB_P[1]                                  # the soldier course is one brick long
+
+
+def plan_uvs(ob, fn):
+    """UV 0 straight from the plan: fn(x, y) -> (u, v). The side faces sample 3 cm in from their edge, so the
+    exposed edge of the paving shows the bricks' ends rather than a smear of joint."""
+    me = ob.data
+    lay = me.uv_layers.get("UVMap") or me.uv_layers.new(name="UVMap")
+    for f in me.polygons:
+        n = f.normal if abs(f.normal.z) < 0.5 else Vector((0, 0, 0))
+        for li in f.loop_indices:
+            v = me.vertices[me.loops[li].vertex_index].co
+            lay.data[li].uv = fn(v.x - n.x * 0.03, v.y - n.y * 0.03)
+
+
+def paved(name, x0, x1, y0, y1, z1, edges, along="y"):
+    """A herringbone field (its spines along `along`) edged by a soldier course on the named sides (w e s n);
+    the w and e courses run the full depth, the s and n ones fit between them. Plain boxes, one per piece:
+    they unwrap and pack into the lightmap atlas cleanly."""
+    fx0, fx1 = x0 + PV * ("w" in edges), x1 - PV * ("e" in edges)
+    fy0, fy1 = y0 + PV * ("s" in edges), y1 - PV * ("n" in edges)
+    TX, TY = HB_TILE
+    SL = HB_STILE[0]
+    f = build(name, MAT["paver"], C_SITE, lambda m: m.box(fx0, fx1, fy0, fy1, -0.1, z1))
+    plan_uvs(f, (lambda x, y: (x / TX, y / TY)) if along == "y" else (lambda x, y: (y / TX, x / TY)))
+    for e in edges:
+        if e in "we":
+            xa = x0 if e == "w" else x1 - PV
+            o = build("%s border" % name, MAT["paver_edge"], C_SITE, lambda m: m.box(xa, xa + PV, y0, y1, -0.1, z1))
+            plan_uvs(o, lambda x, y, xa=xa: (y / SL, (x - xa) / PV))
+        else:
+            ya = y0 if e == "s" else y1 - PV
+            o = build("%s border" % name, MAT["paver_edge"], C_SITE, lambda m: m.box(fx0, fx1, ya, ya + PV, -0.1, z1))
+            plan_uvs(o, lambda x, y, ya=ya: (x / SL, (y - ya) / PV))
+    return f
+
+
 # ------------------------------------------------------------------ site and slab
 def site(mb):
     pass
@@ -743,14 +919,17 @@ def site(mb):
 ground = build("Ground", MAT["ground"], C_SITE, lambda m: m.poly(
     [(-150, -150, -0.1), (150, -150, -0.1), (150, 150, -0.1), (-150, 150, -0.1)]))
 tile_uvs(build("Slab", MAT["terrazzo_floor"], C_SHELL, lambda m: m.box(X_W - WALL, X_E + WALL, -WALL, D + WALL, -0.1, 0)), TZ_TILE)
-if INSET:
-    build("Porch paving", MAT["apron"], C_SHELL, lambda m: m.box(XO - WALL, X_W - WALL, -WALL, D + WALL, -0.1, -0.01))
-build("Apron", MAT["apron"], C_SITE, lambda m: m.box(XO - WALL - 1.0, X_E + WALL + 1.0, -14, -WALL, -0.1, -0.03))
+# the driveway apron; the patio: the covered porch and PATIO on past the gable frame, the width of the building
+PATIO = 14 * FT
+APRON = (XO - WALL - 1.0, X_E + WALL + 1.0, -14, -WALL)
+PATIO_R = (XO - WALL - PATIO, X_W - WALL, -WALL, D + WALL)
+paved("Apron", *APRON, -0.03, "wesn")
+paved("Patio", *PATIO_R, -0.01, "wsn", along="x")
 
 
-def west_path(m):  # stepping stones into the west garden
+def west_path(m):  # stepping stones from the patio corner into the south-west garden, clear of the apron
     for k in range(7):
-        m.box(XO - 2.2, XO - 0.9, -1.6 - k * 0.9, -1.0 - k * 0.9, -0.1, -0.05)
+        m.box(XO - 2.75, XO - 1.45, -1.0 - k * 0.9, -0.4 - k * 0.9, -0.1, -0.05)
 build("Garden path", MAT["apron"], C_SITE, west_path)
 
 # ------------------------------------------------------------------ roof
@@ -4130,8 +4309,11 @@ _placed = []
 
 
 def _clear(x, y, r):
-    if XO - 2.4 < x < XO - 0.7 and -6.7 < y < -0.8:                  # the stepping stones
+    if XO - 2.95 < x < XO - 1.25 and -6.6 < y < -0.2:                 # the stepping stones
         return False
+    for x0, x1, y0, y1 in (APRON, PATIO_R):                          # and the paving
+        if x0 - r < x < x1 + r and y0 - r < y < y1 + r:
+            return False
     return all((x - px_) ** 2 + (y - py_) ** 2 > (r + pr_) ** 2 for px_, py_, pr_ in _placed)
 
 
@@ -4162,10 +4344,10 @@ def drift(x0, x1, y0, y1, mix, n, tries=60):
 
 WEST = {"spineless_yucca": 2, "column_cactus": 3, "barrel_cactus": 4, "aloe_vera": 4, "red_fountain_grass": 5,
         "rhazya": 3, "rosemary": 3, "kangaroo_paw": 3}
-drift(XO - WALL - 6.0, XO - WALL - 0.4, -0.6, D + 2.5, WEST, 36)                 # the garden off the glass gable
+drift(PATIO_R[0] - 6.0, PATIO_R[0] - 0.4, -0.6, D + 2.5, WEST, 36)               # the garden past the patio
 drift(XO - 5.0, XO - WALL - 0.2, -6.0, -1.0, {"aloe_vera": 3, "barrel_cactus": 3, "red_fountain_grass": 2,
                                                "column_cactus": 1}, 10)        # by the stepping stones
-drift(XO - 4.0, X_E + 2.0, D + WALL + 0.9, D + WALL + 2.8,
+drift(PATIO_R[0], X_E + 2.0, D + WALL + 0.9, D + WALL + 2.8,
       {"rosemary": 3, "rhazya": 3, "red_fountain_grass": 3, "kangaroo_paw": 2, "spineless_yucca": 1}, 26)   # north
 drift(X_E + WALL + 0.3, X_E + WALL + 2.4, -0.5, D + 2.0,
       {"rhazya": 3, "red_fountain_grass": 2, "aloe_vera": 1, "spineless_yucca": 1}, 12)                    # east
