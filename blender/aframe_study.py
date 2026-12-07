@@ -4188,30 +4188,11 @@ SB["chrome"].cyl((tx - 0.012, YT, 1.1275), 0.02, 0.014, "y", 14)
 peg(bx + 2.2, 1.21)
 SB["tool_y"].box(bx + 2.16, bx + 2.24, YT - 0.02, YT + 0.01, 1.13, 1.205)
 
-# F. East wall: wheel and tire rack (two tiers of five, faces out) beside bay 4, battery-tender board and
-#    electrical panel in the work zone, mini-split head high up.
+# F. East wall: the electrical panel and the mini-split head here; the wheel wall, wall chargers and the
+#    detailing corner are built further down (east_wall), once the cars are in to lend their wheels.
 XR = X_E
-ry0, ry1 = 1.0, 5.0
-for zr in (0.04, 0.92):
-    for xx in (XR - 0.36, XR - 0.12):
-        SB["steel"].beam((xx, ry0, zr), (xx, ry1, zr), 0.03, 0.03, (1, 0, 0))
-for yy in (ry0, ry1):
-    SB["steel"].box(XR - 0.42, XR - 0.02, yy - 0.03, yy + 0.03, 0, 2.1)
-for zr in (0.04, 0.92):
-    for i in range(5):
-        y = ry0 + 0.45 + i * 0.78
-        SB["tyre"].cyl((XR - 0.24, y, zr + 0.36), 0.33, 0.26, "x", 24)
-        SB["chrome"].cyl((XR - 0.24, y, zr + 0.36), 0.22, 0.27, "x", 16)
-SB["walnut"].box(XR - 0.02, XR, 6.9, 8.1, 1.0, 1.9)                              # battery-tender board
-for i in range(5):
-    SB["graphite"].box(XR - 0.08, XR - 0.02, 7.0 + i * 0.22, 7.15 + i * 0.22, 1.45, 1.6)
-    SB["led"].box(XR - 0.085, XR - 0.08, 7.05 + i * 0.22, 7.08 + i * 0.22, 1.56, 1.58)
 SB["graphite"].box(XR - 0.12, XR, 8.4, 9.0, 1.2, 2.1)                                # panel
 SB["towel"].box(XR - 0.25, XR, 4.0, 5.05, 3.2, 3.5)                                  # mini-split head
-for yy, mat in ((5.55, "grip"), (6.25, "graphite")):                                   # air and water hose reels
-    SB["graphite"].box(XR - 0.03, XR, yy - 0.12, yy + 0.12, 2.32, 2.68)
-    SB["graphite"].cyl((XR - 0.12, yy, 2.5), 0.19, 0.16, "x", 24)
-    SB[mat].cyl((XR - 0.12, yy, 2.5), 0.15, 0.17, "x", 24)
 
 # G. EV chargers on the door piers, beside the frame columns, one per car bay, at the door wall.
 for xb in BAY_LINES[1:5]:
@@ -4925,6 +4906,204 @@ _TX, _TY, _TZ = CT_C[0] + CT_DX, CT_C[1], CT_H              # table centre, top
 _mbc = (_TX + 0.13, _TY + 0.2, _TZ)
 _mb = potted("MacBook Pro", _mbc, macbook_glb(_mbc, math.radians(100)) or macbook(_mbc, math.radians(100)))
 _cs = potted("Coffee cup and saucer", (_TX + 0.27, _TY - 0.3, _TZ), cup_and_saucer((_TX + 0.27, _TY - 0.3, _TZ), math.radians(-30)))
+
+
+# ------------------------------------------------------------------ east wall: wheels, chargers, detailing
+# Along the east wall beside bay 4, door to back: a wheel wall of spare sets, the cars' own wheels (GT3
+# centre-locks above, the Turbo's Fuchs below), two tiers of four on a black cantilever rack lit from its cap;
+# two wall chargers (glass-faced connectors, cables coiled on hooks); then a small detailing corner: a base
+# run with a stainless top and a utility sink, black slatwall with bottles, towels and the battery tenders,
+# the air and water hose reels above, buckets at its foot. The electrical panel and mini-split stay as built.
+EW = {k: MB() for k in ("steel", "carcass", "walnut", "stainless", "led", "chglass", "chshell", "chled", "cable",
+                        "hose", "air", "bot_r", "bot_b", "bot_w", "bot_k", "towel", "bucket_r", "bucket_k", "brass")}
+MAT.update(stainless=principled("Stainless steel", (0.55, 0.55, 0.56), 0.28, 1.0),
+           chglass=principled("Charger glass", (0.012, 0.012, 0.014), 0.06),
+           chshell=principled("Charger shell", (0.80, 0.80, 0.80), 0.3, 0.6),
+           chled=emit_mat("Charger status light", (0.2, 1.0, 0.45), 6.0),
+           cable=principled("Charge cable", (0.03, 0.03, 0.032), 0.55),
+           air=principled("Air hose", (0.75, 0.55, 0.06), 0.5),
+           bot_r=principled("Bottle red", (0.45, 0.04, 0.03), 0.25), bot_b=principled("Bottle blue", (0.04, 0.12, 0.42), 0.25),
+           bot_w=principled("Bottle white", (0.82, 0.82, 0.8), 0.3), bot_k=principled("Bottle black", (0.02, 0.02, 0.02), 0.3),
+           bucket_r=principled("Bucket red", (0.42, 0.03, 0.02), 0.45), bucket_k=principled("Bucket black", (0.025, 0.025, 0.025), 0.45),
+           brass=principled("Tap brass", (0.55, 0.42, 0.2), 0.25, 1.0))
+XW = X_E                                              # the wall face
+
+
+def car_wheel(cid, corner):
+    """One of a car's wheels, rim, tyre, hub and lug nuts together (the scans keep some of these in the body),
+    as a world-space mesh with its materials; with its hub and radius."""
+    car = bpy.data.objects.get("Car " + cid)
+    if not car:
+        return None
+    def under(o):
+        while o:
+            if o is car:
+                return True
+            o = o.parent
+        return False
+    kids = [o for o in bpy.data.objects if o.type == "MESH" and under(o)]
+    wo = next((o for o in kids if o.name.startswith("Wheel_" + corner)), None)
+    if not wo:
+        return None
+    bpy.context.view_layer.update()
+    W = [wo.matrix_world @ v.co for v in wo.data.vertices]
+    lo = Vector([min(v[i] for v in W) for i in range(3)]); hi = Vector([max(v[i] for v in W) for i in range(3)])
+    hub = (lo + hi) / 2; r = max(hi.y - lo.y, hi.z - lo.z) / 2
+    mats, bm = [], bmesh.new()
+
+    def add(o, faces=None):
+        me = o.data.copy(); me.transform(o.matrix_world)
+        b2 = bmesh.new(); b2.from_mesh(me)
+        if faces is not None:
+            b2.faces.ensure_lookup_table()
+            bmesh.ops.delete(b2, geom=[f for f in b2.faces if f.index not in faces], context="FACES")
+        remap = []
+        for m in me.materials:
+            if m not in mats:
+                mats.append(m)
+            remap.append(mats.index(m))
+        for f in b2.faces:
+            f.material_index = remap[min(f.material_index, len(remap) - 1)] if remap else 0
+        b2.to_mesh(me); b2.free(); bm.from_mesh(me); bpy.data.meshes.remove(me)
+
+    add(wo)
+    x0, x1, R2 = lo.x - 0.06, hi.x + 0.06, (r * 1.04) ** 2
+    for o in kids:
+        if o is wo or o.name.startswith("Wheel_"):
+            continue
+        ok = {i for i, s in enumerate(o.material_slots)
+              if not (s.material and any(k in s.material.name.lower() for k in ("glass", "lamp", "lens")))}
+        b2 = bmesh.new(); b2.from_mesh(o.data); b2.faces.ensure_lookup_table()
+        M = o.matrix_world; P = [M @ v.co for v in b2.verts]
+        seen, keep = set(), set()
+        for f in b2.faces:
+            if f.index in seen or f.material_index not in ok:
+                continue
+            isl, st = [], [f]; seen.add(f.index)
+            while st:
+                g = st.pop(); isl.append(g)
+                for v in g.verts:
+                    for h in v.link_faces:
+                        if h.index not in seen and h.material_index in ok:
+                            seen.add(h.index); st.append(h)
+            vs = [P[v.index] for g in isl for v in g.verts]
+            a = Vector([min(v[i] for v in vs) for i in range(3)]); b = Vector([max(v[i] for v in vs) for i in range(3)])
+            if a.x < x0 or b.x > x1 or any((v.y - hub.y) ** 2 + (v.z - hub.z) ** 2 > R2 for v in vs):
+                continue
+            c = (a + b) / 2; off = ((c.y - hub.y) ** 2 + (c.z - hub.z) ** 2) ** 0.5
+            nm = [o.material_slots[g.material_index].material.name.split(".")[0] if o.material_slots[g.material_index].material else "" for g in isl]
+            if any(n.startswith("Paint") for n in nm) and max(b - a) > 0.1:
+                continue                                       # brake discs in body colour: not on a spare
+            if all(n in ("Tyre", "Car wheels") for n in nm) or off < 0.2 * r or (max(b - a) < 0.08 and off < 0.6 * r):
+                keep.update(g.index for g in isl)
+        b2.free()
+        if keep:
+            add(o, keep)
+    me = bpy.data.meshes.new("wheel " + cid + " " + corner)
+    bm.to_mesh(me); bm.free()
+    for m in mats:
+        me.materials.append(m)
+    me.transform(Matrix.Translation(-hub))                     # hub at the origin, axle along x, outer face -x
+    return me, r
+
+
+def east_wall():
+    # -- wheel wall: y 0.75 to 3.95, two tiers of four, each wheel on a pair of round cantilever arms
+    y0, y1, ARM, DPT = 0.75, 3.95, 0.17, 0.46
+    slots = [y0 + 0.4 + i * 0.8 for i in range(4)]
+    for y in (y0, (y0 + y1) / 2, y1):                                                   # uprights
+        EW["steel"].box(XW - 0.06, XW, y - 0.03, y + 0.03, 0.0, 1.86)
+    EW["steel"].box(XW - DPT - 0.02, XW, y0 - 0.03, y1 + 0.03, 1.82, 1.86)              # cap shelf
+    EW["led"].box(XW - DPT + 0.03, XW - DPT + 0.06, y0 + 0.02, y1 - 0.02, 1.815, 1.82)  # its LED, washing down
+    sets = [("930-turbo", ("FL", "RL", "FL", "RL"), 0.10), ("gt3-992", ("FL", "RL", "FL", "RL"), 0.96)]
+    made = 0
+    for cid, corners, zb in sets:
+        for y, cn in zip(slots, corners):
+            for s_ in (-1, 1):                                                          # the arm pair
+                EW["steel"].tube((XW - 0.04, y + s_ * ARM, zb), (XW - DPT, y + s_ * ARM, zb), 0.014, 10)
+                EW["steel"].box(XW - DPT - 0.012, XW - DPT, y + s_ * ARM - 0.016, y + s_ * ARM + 0.016, zb, zb + 0.05)
+            got = None if ARGS.blocks else car_wheel(cid, cn)
+            if not got:
+                EW["cable"].cyl((XW - DPT / 2, y, zb + 0.33), 0.33, 0.26, "x", 32)      # a plain tyre if the car is a block
+                continue
+            me, r = got
+            zc = zb + 0.014 + math.sqrt(max(r * r - ARM * ARM, 0.01))
+            ob = bpy.data.objects.new("Spare wheel %s %s %d" % (cid, cn, made), me)
+            ob.location = (XW - DPT / 2 - 0.01, y, zc)
+            C_PROG.objects.link(ob); made += 1
+    # -- two wall chargers: a glass-faced connector 0.16 x 0.39 x 0.14, status light, cable coiled on a hook
+    for yc in (4.2, 4.62):                                                             # between the rack and the slot window
+        f = lambda u, v, w, yc=yc: (XW - w, yc + u, 1.0 + v)
+        rrect(EW["chshell"], -0.08, 0.08, 0.0, 0.39, 0.0, 0.12, 0.05, lambda x, y, z: f(x, y, z), 6)
+        rrect(EW["chglass"], -0.077, 0.077, 0.003, 0.387, 0.12, 0.14, 0.048, lambda x, y, z: f(x, y, z), 6)
+        EW["chled"].box(XW - 0.1405, XW - 0.139, yc - 0.035, yc + 0.035, 1.33, 1.338)
+        EW["cable"].tube((XW - 0.06, yc, 1.0), (XW - 0.06, yc, 0.86), 0.011, 10)       # down to the hook
+        EW["steel"].box(XW - 0.09, XW, yc - 0.03, yc + 0.03, 0.80, 0.83)                # hook
+        for k in range(3):                                                             # three loops on it
+            rr, dx = 0.17 - 0.012 * k, 0.03 + 0.022 * k
+            pts = [(XW - dx, yc + rr * math.sin(2 * math.pi * t / 24), 0.82 - rr + rr * math.cos(2 * math.pi * t / 24)) for t in range(25)]
+            for p0, p1 in zip(pts, pts[1:]):
+                EW["cable"].tube(p0, p1, 0.011, 8)
+        EW["chshell"].box(XW - 0.13, XW - 0.03, yc + 0.11, yc + 0.15, 0.62, 0.78)        # the handle, holstered beside
+        EW["cable"].box(XW - 0.11, XW - 0.05, yc + 0.115, yc + 0.145, 0.56, 0.62)
+    # -- detailing corner: base run y 5.55 to 7.75, 0.5 deep, stainless top, sink, slatwall, reels, buckets
+    b0, b1, BD, CT = 5.55, 7.75, 0.5, 0.9                                              # past the slot window (y 4.88 to 5.48)
+    EW["carcass"].box(XW - BD + 0.06, XW, b0, b1, 0.0, 0.1)                             # toe kick
+    EW["carcass"].box(XW - BD, XW, b0, b1, 0.1, CT - 0.04)
+    for k in range(4):                                                                 # walnut fronts, 4 bays
+        ya, yb = b0 + k * (b1 - b0) / 4 + 0.003, b0 + (k + 1) * (b1 - b0) / 4 - 0.003
+        EW["walnut"].box(XW - BD - 0.02, XW - BD, ya, yb, 0.103, CT - 0.043)
+        EW["steel"].box(XW - BD - 0.04, XW - BD - 0.02, (ya + yb) / 2 - 0.12, (ya + yb) / 2 + 0.12, CT - 0.12, CT - 0.1)
+    EW["stainless"].box(XW - BD - 0.03, XW, b0 - 0.01, b1 + 0.01, CT - 0.04, CT)        # top
+    sy = b0 + 0.55                                                                     # the sink, set in it
+    EW["carcass"].box(XW - BD + 0.06, XW - 0.07, sy - 0.25, sy + 0.25, CT - 0.22, CT + 0.001)
+    EW["stainless"].box(XW - BD + 0.07, XW - 0.08, sy - 0.24, sy + 0.24, CT - 0.215, CT - 0.205)
+    EW["brass"].tube((XW - 0.05, sy, CT), (XW - 0.05, sy, CT + 0.34), 0.012, 12)      # gooseneck tap
+    pts = [(XW - 0.05 - 0.12 * (1 - math.cos(math.pi * t / 10)) / 2 * 2, sy, CT + 0.34 + 0.08 * math.sin(math.pi * t / 10)) for t in range(11)]
+    for p0, p1 in zip(pts, pts[1:]):
+        EW["brass"].tube(p0, p1, 0.011, 10)
+    # slatwall above the run, 3" pitch, with a shelf of bottles and towels and the five battery tenders
+    for k in range(15):
+        z = 1.05 + k * 0.076
+        EW["steel"].box(XW - 0.018, XW, b0, b1 + 0.62, z, z + 0.064)
+    EW["steel"].box(XW - 0.2, XW - 0.018, b0 + 0.05, b0 + 1.3, 1.42, 1.44)              # shelf
+    rnd = random.Random(7); yb_ = b0 + 0.1
+    for k in range(12):
+        m = ("bot_r", "bot_b", "bot_w", "bot_k")[rnd.randrange(4)]
+        h = rnd.uniform(0.18, 0.28); rr = rnd.uniform(0.032, 0.042)
+        EW[m].cyl((XW - 0.1, yb_ + rr, 1.44 + h / 2), rr, h, "z", 16)
+        EW["bot_k"].cyl((XW - 0.1, yb_ + rr, 1.44 + h + 0.015), rr * 0.4, 0.03, "z", 10)
+        yb_ += 2 * rr + 0.012
+    EW["steel"].box(XW - 0.22, XW - 0.018, b0 + 1.4, b0 + 2.0, 1.12, 1.14)              # towel shelf
+    for k in range(5):
+        EW["towel"].box(XW - 0.21, XW - 0.03, b0 + 1.43, b0 + 1.97, 1.14 + k * 0.045, 1.18 + k * 0.045)
+    EW["walnut"].box(XW - 0.04, XW - 0.018, b1 + 0.02, b1 + 0.62, 1.1, 2.1)             # tender board
+    for k in range(5):
+        z = 1.2 + k * 0.18
+        EW["carcass"].box(XW - 0.09, XW - 0.04, b1 + 0.12, b1 + 0.32, z, z + 0.12)
+        EW["chled"].box(XW - 0.091, XW - 0.089, b1 + 0.15, b1 + 0.2, z + 0.08, z + 0.095)
+        EW["cable"].tube((XW - 0.06, b1 + 0.32, z + 0.06), (XW - 0.06, b1 + 0.5, z + 0.03), 0.006, 6)
+    # hose reels above the slatwall: air (yellow hose) and water (red), each dropping to a gun on a hook
+    for yy, hm in ((b0 + 0.6, "air"), (b0 + 1.6, "hose")):
+        EW["steel"].box(XW - 0.03, XW, yy - 0.14, yy + 0.14, 2.3, 2.72)
+        EW["steel"].cyl((XW - 0.06, yy, 2.51), 0.2, 0.02, "x", 32)
+        EW["steel"].cyl((XW - 0.26, yy, 2.51), 0.2, 0.02, "x", 32)
+        EW[hm].cyl((XW - 0.16, yy, 2.51), 0.15, 0.18, "x", 32)
+        EW["steel"].cyl((XW - 0.16, yy, 2.51), 0.05, 0.22, "x", 12)
+        EW[hm].tube((XW - 0.16, yy, 2.36), (XW - 0.16, yy, 2.2), 0.009, 8)
+        EW[hm].tube((XW - 0.16, yy, 2.2), (XW - 0.2, yy + 0.1, 1.9), 0.009, 8)
+        EW["bot_k"].box(XW - 0.24, XW - 0.16, yy + 0.08, yy + 0.12, 1.78, 1.92)
+    # buckets at the end of the run: one red, one black, each with its lid
+    for yy, bm_ in ((b1 + 0.25, "bucket_r"), (b1 + 0.6, "bucket_k")):
+        EW[bm_].cyl((XW - 0.3, yy, 0.18), 0.15, 0.36, "z", 28)
+        EW[bm_].cyl((XW - 0.3, yy, 0.37), 0.158, 0.02, "z", 28)
+    for key, mb in EW.items():
+        if mb.v:
+            mb.obj("East wall " + key, MAT.get(key) or MAT["steel"], C_PROG)
+    return made
+
+
+print("east wall: %d spare wheels" % east_wall())
 
 
 # ------------------------------------------------------------------ interior lighting

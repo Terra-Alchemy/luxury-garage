@@ -325,7 +325,7 @@ export class GarageRig {
     this.enqueue(b, () => this.reconcile(b));
   }
 
-  allDoors(open: boolean) { for (const b of this.bays) this.setDoor(b.bay, open); }
+  allDoors(open: boolean) { for (const b of this.bays) this.setDoor(b.bay, open); this.setLounge(open); }
 
   /** Every bay: its cars out, then back in. */
   cycle() {
@@ -346,7 +346,9 @@ export class GarageRig {
   /** The lounge's glass door (the fifth opening): open or shut. */
   setLounge(open: boolean) {
     const d = this.doors.find(x => x.d.lounge);
-    if (d) void this.moveDoor(d, open ? 1 : 0);
+    if (!d || d.want === open) return;
+    d.want = open; this.changed();
+    void this.moveDoor(d, open ? 1 : 0);
   }
 
   get busy() { return this.jobs.size > 0; }
@@ -355,7 +357,7 @@ export class GarageRig {
     const lounge = this.doors.find(x => x.d.lounge);
     return {
       speed: this.speed,
-      lounge: lounge ? lounge.open > 0.5 : null,
+      lounge: lounge ? lounge.want : null,
       cars: this.cars.map(c => ({id: c.c.id, name: CAR_NAMES[c.c.id] ?? c.c.id, bay: c.c.bay, upper: c.c.upper, want: c.want, inside: c.inside})),
       bays: this.bays.map(b => ({bay: b.bay, status: b.status, busy: b.busy > 0, liftDown: !!b.lift && b.lift.down > 0.01, door: b.door ? b.door.want : null})),
     };
