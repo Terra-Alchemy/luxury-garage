@@ -1,5 +1,6 @@
 import {useEffect, useRef, useState} from 'react';
-import {AframeViewer, type Mode, type Snapshot} from './viewer.ts';
+import {AframeViewer, WALK_FOV, type Mode, type Snapshot} from './viewer.ts';
+import Garage from './Garage.tsx';
 import {FLY_SPEED} from './walk.ts';
 import Minimap from './Minimap.tsx';
 
@@ -11,7 +12,7 @@ const ftIn = (m: number) => { const i = Math.round(m / 0.0254); return `${Math.f
 const TOUR = ['gable 3-4', 'gable elevation', 'long side', 'doors', 'lounge', 'lounge interior', 'glass run', 'linear planter', 'coffee table',
   'chair 3/4', 'library', 'kitchen', 'bays interior', 'lift', 'work zone', 'storage wall', 'olive', 'skylight roof', 'door ram'];
 const label = (n: string) => n.charAt(0).toUpperCase() + n.slice(1);
-// The cars are downloaded models (CC BY 4.0), reduced to clay in Blender: credited as their licence asks.
+// The cars are downloaded models (CC BY 4.0), painted in Blender: credited as their licence asks.
 const CREDITS: [string, string, string][] = [
   ['Porsche 911 GT3 (992)', 'sohyalebret', 'https://sketchfab.com/3d-models/porsche-911-gt3-2022-39df8be273464c6980171f5758bfde97'],
   ['Porsche 911 Reimagined by Singer', 'weecheehong', 'https://sketchfab.com/3d-models/porsche-911-singer-30a53572d4384db88831b5198fe470d1'],
@@ -31,7 +32,9 @@ export default function ModelView() {
   const [ev, setEv] = useState(0);
   const [refl, setRefl] = useState(1);
   const [flySpeed, setFlySpeed] = useState(FLY_SPEED);
+  const [walkFov, setWalkFov] = useState(WALK_FOV);
   const [settings, setSettings] = useState(false);
+  const [cars, setCars] = useState(false);
   const [full, setFull] = useState(false);
   const [current, setCurrent] = useState('Overview');
   const [menu, setMenu] = useState(false);
@@ -47,6 +50,7 @@ export default function ModelView() {
   useEffect(() => { eng.current?.setExposure(ev); }, [ev]);
   useEffect(() => { eng.current?.setReflections(refl); }, [refl]);
   useEffect(() => { eng.current?.setFlySpeed(flySpeed); }, [flySpeed]);
+  useEffect(() => { eng.current?.setWalkFov(walkFov); }, [walkFov]);
   useEffect(() => {
     const onFull = () => setFull(document.fullscreenElement === rootRef.current);
     document.addEventListener('fullscreenchange', onFull);
@@ -118,7 +122,7 @@ export default function ModelView() {
         <details className="md-menu-credits">
           <summary>Credits</summary>
           <ul>
-            {CREDITS.map(([car, by, url]) => <li key={url}>{car}: model by <a href={url} target="_blank" rel="noreferrer">{by}</a>, CC BY 4.0, reduced to clay</li>)}
+            {CREDITS.map(([car, by, url]) => <li key={url}>{car}: model by <a href={url} target="_blank" rel="noreferrer">{by}</a>, CC BY 4.0, repainted</li>)}
             <li>Plants from Quixel Megascans.</li>
           </ul>
         </details>
@@ -141,7 +145,11 @@ export default function ModelView() {
             ? <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"><path d="M6 2v4H2M10 2v4h4M6 14v-4H2M10 14v-4h4" /></svg>
             : <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"><path d="M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4" /></svg>}
         </button>}
-        <button type="button" className={settings ? 'on' : ''} aria-expanded={settings} aria-label="Display settings" onClick={() => setSettings(o => !o)}>
+        {snap?.garage && <button type="button" className={cars ? 'on' : ''} aria-expanded={cars} aria-label="Cars and doors" title="Cars and doors" onClick={() => { setCars(o => !o); setSettings(false); }}>
+          <svg width="18" height="16" viewBox="0 0 18 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"><path d="M2 11V8.5l1.6-3.6A1.5 1.5 0 0 1 5 4h8a1.5 1.5 0 0 1 1.4.9L16 8.5V11H2ZM2 8.5h14" /><circle cx="5" cy="11.5" r="1.5" /><circle cx="13" cy="11.5" r="1.5" /></svg>
+        </button>}
+        {cars && snap?.garage && <Garage rig={eng.current?.garage ?? null} state={snap.garage} />}
+        <button type="button" className={settings ? 'on' : ''} aria-expanded={settings} aria-label="Display settings" onClick={() => { setSettings(o => !o); setCars(false); }}>
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"><path d="M2 4.5h7M12 4.5h2M2 11.5h2M7 11.5h7" /><circle cx="10.5" cy="4.5" r="1.5" /><circle cx="5.5" cy="11.5" r="1.5" /></svg>
         </button>
         {settings && <div className="md-pop">
@@ -156,6 +164,10 @@ export default function ModelView() {
           <label className="md-field">
             <span>Fly speed <b>{flySpeed.toFixed(2).replace(/0$/, '')} m/s</b></span>
             <input type="range" min={0.25} max={6} step={0.25} value={flySpeed} onChange={e => setFlySpeed(Number(e.target.value))} aria-label="Fly speed" />
+          </label>
+          <label className="md-field">
+            <span>Walk view <b>{walkFov}°</b></span>
+            <input type="range" min={60} max={120} step={5} value={walkFov} onChange={e => setWalkFov(Number(e.target.value))} aria-label="Walk and fly field of view" />
           </label>
         </div>}
       </div>

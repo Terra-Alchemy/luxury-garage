@@ -15,6 +15,12 @@ What it does, in order:
      WebP of light / scale, the scale in scene.json.
   5. Every material becomes a plain glTF one (colour, roughness, metal, emission, alpha); the GLB is
      Draco-compressed with WebP textures, with the lightmap index and flags on each node's extras.
+
+Moving parts (the study tags them with a "move" key and stores how they move on the scene as "web_rig"):
+door leaves, lift carriages, ramps and cables share one lightmap atlas ("m") but stay separate meshes;
+each car and each of its wheels is lit per vertex as its own mesh. The cars are hidden while the atlases
+bake, so no car shadow is left on the floor when a car drives out (the viewer draws a soft one under
+each car instead). The door rams are left out: the viewer draws them to follow the leaf.
 """
 import bpy, bmesh, json, math, os, sys, time
 import numpy as np
@@ -83,6 +89,7 @@ for o in sorted((o for o in bpy.data.objects if o.type == "CAMERA"), key=lambda 
     hfov = 2 * math.atan(cd.sensor_width / 2 / cd.lens) if cd.type == "PERSP" else None
     cams.append(dict(name=o.name.replace("Cam ", "", 1), pos=yup(mw.translation), target=yup(mw.translation + fwd * 6),
                      hfov=round(math.degrees(hfov), 2) if hfov else None, ortho=cd.ortho_scale if cd.type == "ORTHO" else None))
+RIG = json.loads(SC.get("web_rig", "{}") or "{}")
 sun = bpy.data.objects.get("Sun")
 sun_dir = yup((sun.matrix_world.to_3x3() @ Vector((0, 0, 1))).normalized()) if sun else [0.5, 0.6, 0.5]
 
@@ -93,6 +100,7 @@ for c in ("Section labels", "Cutters", "Cameras"):
     if col:
         drop |= {o for o in col.all_objects if o.type != "LIGHT"}
 drop |= {o for o in bpy.data.objects if o.hide_render or o.type in ("CAMERA",)}
+drop |= {o for o in bpy.data.objects if "ram" in o}          # door rams: drawn live by the viewer
 for o in list(bpy.data.objects):
     if o in drop:
         continue
@@ -104,12 +112,19 @@ for o in list(bpy.data.objects):
             c.objects.link(n)
         drop.add(o)
 
-for o in bpy.data.objects:                                # the five cars, for their own GLB
-    p_ = o.parent
+import re
+for o in bpy.data.objects:                                # the five cars, for their own GLB, each its own mesh
+    p_, cid, wheel = o, None, None
     while p_:
+        m_ = re.match(r"Wheel_(FL|FR|RL|RR)", p_.name)
+        if m_ and not wheel:
+            wheel = m_.group(1)
         if p_.name.startswith("Car "):
-            o["car"] = 1
+            cid = p_.get("car_id") or p_.name[4:]
         p_ = p_.parent
+    if cid:
+        o["car"] = 1
+        o["move"] = "wheel:%s:%s" % (cid, wheel) if wheel else "car:%s" % cid
 
 # meshes to export: modifiers applied, single user, world space, unparented
 dg = bpy.context.evaluated_depsgraph_get()
@@ -260,10 +275,16 @@ def coll(o):
 
 
 GROUP = {}          # name -> "glass" | "emit" | "vertex" | atlas id (0..n)
+def is_atlas(g):
+    return isinstance(g, int) or g == "m"
+
+
 for o in MESHES:
     ks = obj_kinds(o)
     v = len(o.data.vertices)
-    if ks <= {"glass"}:
+    if o.get("car"):
+        GROUP[o.name] = "vertex"
+    elif ks <= {"glass"}:
         GROUP[o.name] = "glass"
     elif ks <= {"emit", "emitproc"} and AREA[o.name] < 2:
         GROUP[o.name] = "emit"
@@ -271,6 +292,8 @@ for o in MESHES:
         GROUP[o.name] = "vertex"
     elif o.name == "Ground":
         GROUP[o.name] = "ground"
+    elif "move" in o:                               # door leaves, lift carriages, ramps, cables
+        GROUP[o.name] = "m"
     elif coll(o) == "Roof":                         # the slatted ceiling gets an atlas of its own
         GROUP[o.name] = 3 if o.name.split(".")[0] in ("Ceiling slats", "Ceiling backing") else 2
     elif coll(o) in ("Shell", "Steel", "Site", "Glazing"):
@@ -296,7 +319,7 @@ def split_by_material(o):
 for o in list(MESHES):
     g = GROUP[o.name]
     ks = obj_kinds(o)
-    if isinstance(g, int) and "image" in ks and ks & {"proc", "emitproc"}:
+    if is_atlas(g) and "image" in ks and ks & {"proc", "emitproc"}:
         parts = split_by_material(o)
         for p in parts:
             GROUP[p.name] = g
@@ -452,7 +475,7 @@ PROC = {"proc", "emitproc"}
 ALB_IMG = {}            # object name -> image
 PERMAT = {}             # (object name, original material name) -> per-object copy
 SC.cycles.samples = 16
-atlas_proc = [o for o in MESHES if isinstance(GROUP[o.name], int) and obj_kinds(o) & PROC]
+atlas_proc = [o for o in MESHES if is_atlas(GROUP[o.name]) and obj_kinds(o) & PROC]
 for o in atlas_proc:
     me = o.data
     keep = [l.name for l in me.uv_layers]
@@ -565,7 +588,7 @@ def weight(o):
 ATL = {}
 for o in MESHES:
     g = GROUP[o.name]
-    if not isinstance(g, int):
+    if not is_atlas(g):
         continue
     me = o.data
     if not len(me.uv_layers):                      # UV 0 placeholder for meshes with no texture
@@ -586,7 +609,11 @@ for g, objs in ATL.items():                       # all islands of an atlas in a
 log("light UVs done")
 
 SC.tool_settings.use_uv_select_sync = True       # UV operators act on the mesh selection (no UV editor here)
-for g, objs in sorted(ATL.items()):
+MKEYS = sorted({o["move"] for o in ATL.get("m", [])})
+for o in ATL.get("m", []):                       # which moving part each face is, to split them after the bake
+    a_ = o.data.attributes.new("_mk", "INT", "FACE")
+    a_.data.foreach_set("value", [MKEYS.index(o["move"])] * len(o.data.polygons))
+for g, objs in sorted(ATL.items(), key=lambda kv: str(kv[0])):
     # one mesh per atlas: a bake pays about a second per object, and the web draws it in fewer calls
     for o in objs:
         o.data.uv_layers[0].name = "UVMap"
@@ -638,14 +665,19 @@ SC.render.bake.use_selected_to_active = False
 LM = {}
 lm_scale = {}
 for g, objs in ATL.items():
-    size = 2048 if g == "ground" else ATLAS
+    size = 2048 if g in ("ground", "m") else ATLAS
     img = bpy.data.images.new("lm %s" % g, size, size, alpha=False, float_buffer=True)
+    cars = [o for o in bpy.data.objects if o.get("car")]
+    for o in cars:                                # no car shadows in the atlases: the cars drive away
+        o.hide_render = True
     for o in objs:
         o.data.uv_layers.active = o.data.uv_layers["LightUV"]
         for s in o.material_slots:
             if s.material:
                 image_node(s.material, img)
     bake(objs, "DIFFUSE", "IMAGE_TEXTURES", margin=8, pass_filter={"DIRECT", "INDIRECT"})
+    for o in cars:
+        o.hide_render = False
     px = pixels(img)[..., :3]
     lit = px[px.max(-1) > 1e-5]
     log("lightmap", g, "texels lit %.1f%%" % (100 * len(lit) / (size * size)), "max", float(px.max()))
@@ -672,13 +704,44 @@ for g, objs in ATL.items():
             if s.material and "__bake" in s.material.node_tree.nodes:
                 s.material.node_tree.nodes.remove(s.material.node_tree.nodes["__bake"])
 
+# the moving-parts atlas back into one mesh per part
+if "m" in ATL:
+    j = ATL["m"][0]
+    MESHES.remove(j)
+    parts_ = []
+    for idx, key in enumerate(MKEYS):
+        o2 = j.copy(); o2.data = j.data.copy()
+        for c_ in j.users_collection:
+            c_.objects.link(o2)
+        bm = bmesh.new(); bm.from_mesh(o2.data)
+        lay_ = bm.faces.layers.int.get("_mk")
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if f[lay_] != idx], context="FACES")
+        bm.to_mesh(o2.data); bm.free()
+        o2.data.attributes.remove(o2.data.attributes["_mk"])
+        o2.name = "Move " + key
+        for k_ in list(o2.keys()):
+            del o2[k_]
+        o2["move"] = key; o2["lm"] = "m"
+        GROUP[o2.name] = "m"
+        MESHES.append(o2); parts_.append(o2)
+    bpy.data.objects.remove(j, do_unlink=True)
+    ATL["m"] = parts_
+    log("moving parts", len(parts_), MKEYS)
+
 vobjs = [o for o in MESHES if GROUP[o.name] == "vertex"]
 joined = []
-by_part = {car: [o for o in vobjs if bool(o.get("car")) == bool(car)] for car in (0, 1)}
-for car in (0, 1):
-    objs = by_part[car]
-    if not objs:
-        continue
+
+
+def vkey(o):
+    if o.get("car"):
+        return o["move"]
+    return "landscape" if o.get("landscape") else "interior"
+
+
+by_part = {}
+for o in vobjs:
+    by_part.setdefault(vkey(o), []).append(o)
+for key, objs in sorted(by_part.items()):
     keep_uv = any(s_.material and MK.get(s_.material.name) in ("ms", "image") for o in objs for s_ in o.material_slots)
     for o in objs:                                  # matching layer names, so the join keeps one of each
         if len(o.data.uv_layers):
@@ -693,9 +756,11 @@ for car in (0, 1):
     bpy.ops.object.join()
     j = VL.objects.active
     MESHES.append(j)
-    j.name = "Cars" if car else "Interior"
-    if car:
-        j["car"] = 1
+    j.name = {"interior": "Interior", "landscape": "Landscape"}.get(key, key)
+    if key.startswith(("car:", "wheel:")):
+        j["car"] = 1; j["move"] = key
+    elif key == "landscape":
+        j["landscape"] = 1
     GROUP[j.name] = "vertex"
     joined.append(j)
     log("joined", j.name, len(objs), "objects", len(j.data.vertices), "verts")
@@ -837,6 +902,8 @@ for o in MESHES:
 def part(o):
     if o.get("car"):
         return "cars"
+    if o.get("landscape") and GROUP.get(o.name) == "vertex":
+        return "landscape"
     return "interior" if GROUP.get(o.name) == "vertex" else "building"
 
 
@@ -845,7 +912,7 @@ for o in bpy.data.objects:                       # meshes lit per vertex with no
         while len(o.data.uv_layers):
             o.data.uv_layers.remove(o.data.uv_layers[0])
 models = []
-for pt in ("building", "interior", "cars"):
+for pt in ("building", "interior", "landscape", "cars"):
     objs = [o for o in bpy.data.objects if o.type == "MESH" and part(o) == pt]
     if not objs:
         continue
@@ -856,7 +923,42 @@ for pt in ("building", "interior", "cars"):
     log("glb", pt, len(objs), "objects %.1f MB" % (os.path.getsize(glb) / 1e6))
 
 
-meta = dict(models=models, samples=SAMPLES, atlas=ATLAS, lightmaps=LM, sun=sun_dir, cameras=cams,
+# ------------------------------------------------------------------ 8. the rig, in the viewer's (y-up) frame
+def Y(p):
+    return yup(Vector(p))
+
+
+rig = dict(doors=[], lifts=[], cars=[])
+for k, d in sorted(RIG.get("doors", {}).items(), key=lambda kv: int(kv[0])):
+    rig["doors"].append(dict(key="door%s" % k, index=int(k), x=round(d["x"], 4), hinge=Y(d["hinge"]), open_deg=d["open_deg"],
+                             lounge=d.get("lounge", False),
+                             rams=[dict(a=Y(r["a"]), b=Y(r["b"]), bar=round(r["bar"], 4)) for r in d["rams"]]))
+for b, l in sorted(RIG.get("lifts", {}).items(), key=lambda kv: int(kv[0])):
+    rig["lifts"].append(dict(key="lift%s" % b, bay=int(b), x=round(l["x"], 4), top=round(l["top"], 4), drop=round(l["drop"], 4),
+                             cable=dict(key=l["cable"]["key"], y_top=round(l["cable"]["z_top"], 4), y_bot=round(l["cable"]["z_bot"], 4)),
+                             ramps=[dict(key=r["key"], hinge=Y(r["hinge"]), deg=r["deg"], len=r["len"]) for r in l["ramps"]]))
+for c in RIG.get("cars", []):
+    wheels = {}
+    body = next((o for o in bpy.data.objects if o.get("move") == "car:" + c["id"]), None)
+    for o in bpy.data.objects:
+        mv = o.get("move", "")
+        if o.type == "MESH" and mv.startswith("wheel:%s:" % c["id"]):
+            vs = np.zeros(len(o.data.vertices) * 3); o.data.vertices.foreach_get("co", vs); vs = vs.reshape(-1, 3)
+            lo_, hi_ = vs.min(0), vs.max(0)
+            wheels[mv.split(":")[2]] = dict(key=mv, hub=Y((lo_ + hi_) / 2), r=round(float(hi_[2] - lo_[2]) / 2, 4))
+    size = None
+    if body:
+        vs = np.zeros(len(body.data.vertices) * 3); body.data.vertices.foreach_get("co", vs); vs = vs.reshape(-1, 3)
+        lo_, hi_ = vs.min(0), vs.max(0)
+        size = [round(float(hi_[0] - lo_[0]), 3), round(float(hi_[1] - lo_[1]), 3)]
+    front = 1
+    if "FL" in wheels and "RL" in wheels:                   # +1: the nose points into the building (-z here)
+        front = 1 if wheels["FL"]["hub"][2] < wheels["RL"]["hub"][2] else -1
+    rig["cars"].append(dict(id=c["id"], key="car:" + c["id"], bay=c["bay"], upper=c["upper"], pos=Y((c["x"], c["y"], c["z"])),
+                            size=size, front=front, wheels=wheels))
+rig["door_w"], rig["door_h"] = RIG.get("door_w"), RIG.get("door_h")
+
+meta = dict(models=models, samples=SAMPLES, atlas=ATLAS, lightmaps=LM, sun=sun_dir, cameras=cams, rig=rig,
             built=time.strftime("%Y-%m-%d %H:%M"))
 with open(os.path.join(OUT, NAME + ".json"), "w") as f:
     json.dump(meta, f, indent=1)

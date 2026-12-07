@@ -525,8 +525,8 @@ MAT = dict(
     steel=principled("Steel", (0.022, 0.022, 0.024), 0.42, 0.35),
     roof=roof_mat(), glulam=glulam_mat(),
     slab=principled("Slab", (0.52, 0.51, 0.49), 0.35),
-    apron=principled("Apron", (0.70, 0.69, 0.66), 0.8),
-    ground=principled("Ground", (0.80, 0.78, 0.74), 0.9),
+    apron=principled("Apron", (0.60, 0.59, 0.56), 0.8),
+    ground=principled("Ground", (0.40, 0.33, 0.25), 0.95),
     clay=principled("Car clay", (0.86, 0.85, 0.82), 0.45),
     tyre=principled("Tyre", (0.05, 0.05, 0.05), 0.8),
     lift=principled("Lift", (0.10, 0.105, 0.11), 0.42, 0.35),
@@ -642,6 +642,99 @@ def drop(ob):
     bpy.data.objects.remove(ob, do_unlink=True)
 
 
+# ------------------------------------------------------------------ terrazzo floor
+# The slab is polished terrazzo: a seamless 1.6 m tile drawn once with numpy (cellular noise on jittered grids,
+# wrapped at the edges) and kept as an image, so the chips stay sharp on the web as well as in Cycles. Three
+# sizes of angular marble chip (about 25, 10 and 4 mm) in the counter's stone palette, set in a warm pale
+# binder with a sand speckle.
+TZ_TILE = 1.6                                        # metres per tile
+TZ_PX = 2048
+TZ_REV = 2                                           # bump to redraw the tile
+
+
+def terrazzo_tile(path):
+    import numpy as np
+    rng = np.random.default_rng(1964)
+    n = TZ_PX
+    yy, xx = np.meshgrid((np.arange(n) + 0.5) / n, (np.arange(n) + 0.5) / n, indexing="ij")
+    def lin2s(c):
+        c = np.clip(c, 0, 1)
+        return np.where(c <= 0.0031308, c * 12.92, 1.055 * np.power(c, 1 / 2.4) - 0.055)
+    # binder: warm pale grey, a fine sand speckle and a faint cloud (whole periods, so it tiles)
+    cloud = sum(a * np.sin(2 * np.pi * (fx * xx + fy * yy) + ph) for a, fx, fy, ph in
+                ((0.012, 1, 2, 0.4), (0.010, 3, -1, 1.9), (0.006, 5, 4, 2.6)))
+    sand = rng.random((n, n))
+    col = np.empty((n, n, 3), np.float32)
+    col[:] = (0.66, 0.645, 0.61)
+    col *= (1 + cloud)[..., None]
+    col[sand > 0.93] *= 0.72
+    col[sand < 0.04] = (0.30, 0.29, 0.28)
+    rough = np.full((n, n), 0.24, np.float32)
+    STONES = [(0.0, (0.86, 0.85, 0.81)), (0.30, (0.70, 0.69, 0.66)), (0.50, (0.46, 0.45, 0.43)),
+              (0.66, (0.24, 0.24, 0.23)), (0.80, (0.07, 0.07, 0.07)), (0.92, (0.93, 0.92, 0.89)),
+              (0.985, (0.42, 0.20, 0.14)), (0.995, (0.16, 0.21, 0.17))]
+    edges = np.array([e for e, _ in STONES]); cols = np.array([c for _, c in STONES], np.float32)
+    for cells, gap, keep in ((340, 0.13, 0.30), (130, 0.10, 0.38), (52, 0.08, 0.36)):   # small first, large on top
+        jit = rng.random((cells, cells, 2)).astype(np.float32)
+        pick = rng.random((cells, cells)).astype(np.float32)
+        tone = rng.random((cells, cells)).astype(np.float32)
+        gx, gy = xx * cells, yy * cells
+        ix, iy = np.floor(gx).astype(np.int32), np.floor(gy).astype(np.int32)
+        d1 = np.full((n, n), 9.0, np.float32); d2 = d1.copy(); own = np.zeros((n, n, 2), np.int32)
+        for ox in (-1, 0, 1):
+            for oy in (-1, 0, 1):
+                cx_, cy_ = ix + ox, iy + oy
+                wx, wy = cx_ % cells, cy_ % cells
+                px_ = cx_ + jit[wy, wx, 0]; py_ = cy_ + jit[wy, wx, 1]
+                d = np.hypot(gx - px_, gy - py_).astype(np.float32)
+                closer = d < d1
+                d2 = np.where(closer, d1, np.minimum(d2, d)); d1 = np.where(closer, d, d1)
+                own[closer] = np.stack([wy, wx], -1)[closer]
+        cy_i, cx_i = own[..., 0], own[..., 1]
+        mask = ((d2 - d1) > gap) & (pick[cy_i, cx_i] < keep)
+        k = np.clip(np.searchsorted(edges, tone[cy_i, cx_i], side="right") - 1, 0, len(cols) - 1)
+        chip = cols[k] * (0.92 + 0.16 * sand[..., None])
+        col[mask] = chip[mask]
+        rough[mask] = 0.14
+    rgb = (lin2s(col) * 255 + 0.5).astype(np.uint8)
+    img = bpy.data.images.new("terrazzo tile", n, n, alpha=False)
+    a = np.concatenate([rgb.astype(np.float32) / 255, np.ones((n, n, 1), np.float32)], -1)[::-1]
+    img.pixels.foreach_set(a.ravel())
+    img.filepath_raw = path; img.file_format = "PNG"; img.save()
+    bpy.data.images.remove(img)
+
+
+def terrazzo_floor_mat():
+    path = os.path.join(ROOT, "exports", "aframe", "models", "terrazzo-floor-%d-r%d.png" % (TZ_PX, TZ_REV))
+    if not os.path.exists(path):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        terrazzo_tile(path)
+    m, nt, out = new_mat("Terrazzo floor")
+    N, L = nt.nodes, nt.links
+    t = N.new("ShaderNodeTexImage"); t.image = bpy.data.images.load(path, check_existing=True)
+    t.interpolation = "Cubic"
+    b = N.new("ShaderNodeBsdfPrincipled")
+    b.inputs["Roughness"].default_value = 0.2
+    if "Coat Weight" in b.inputs:
+        b.inputs["Coat Weight"].default_value = 0.3
+        b.inputs["Coat Roughness"].default_value = 0.06
+    L.new(t.outputs[0], b.inputs["Base Color"]); L.new(b.outputs[0], out.inputs[0])
+    m.diffuse_color = (0.62, 0.61, 0.58, 1)
+    return m
+
+
+def tile_uvs(ob, size):
+    """UV 0 in tiles of `size` metres, straight from the plan (x, y), so the texture lies flat on the floor."""
+    me = ob.data
+    lay = me.uv_layers.get("UVMap") or me.uv_layers.new(name="UVMap")
+    for l in me.loops:
+        v = me.vertices[l.vertex_index].co
+        lay.data[l.index].uv = (v.x / size, v.y / size)
+
+
+MAT["terrazzo_floor"] = terrazzo_floor_mat()
+
+
 # ------------------------------------------------------------------ site and slab
 def site(mb):
     pass
@@ -649,7 +742,7 @@ def site(mb):
 
 ground = build("Ground", MAT["ground"], C_SITE, lambda m: m.poly(
     [(-150, -150, -0.1), (150, -150, -0.1), (150, 150, -0.1), (-150, 150, -0.1)]))
-build("Slab", MAT["slab"], C_SHELL, lambda m: m.box(X_W - WALL, X_E + WALL, -WALL, D + WALL, -0.1, 0))
+tile_uvs(build("Slab", MAT["terrazzo_floor"], C_SHELL, lambda m: m.box(X_W - WALL, X_E + WALL, -WALL, D + WALL, -0.1, 0)), TZ_TILE)
 if INSET:
     build("Porch paving", MAT["apron"], C_SHELL, lambda m: m.box(XO - WALL, X_W - WALL, -WALL, D + WALL, -0.1, -0.01))
 build("Apron", MAT["apron"], C_SITE, lambda m: m.box(XO - WALL - 1.0, X_E + WALL + 1.0, -14, -WALL, -0.1, -0.03))
@@ -1015,28 +1108,37 @@ def opening_x_wall(cutters, y0, y1, x0, x1, z0, z1, transom=None):
     GL.poly([(x0, ym, z0), (x1, ym, z0), (x1, ym, z1), (x0, ym, z1)])
 
 
+DOOR_RIG = {}          # door index -> how it moves, for the web export (Blender coordinates)
+DOOR_OPEN_DEG = 95.0
+
+
 def tilt_door(c, opened):
     """One-piece hydraulic glass door, 10'-0" x 10'-0": a black steel frame with three mullions, hinged at the
     head and lifted out and up on a hydraulic arm each side, so when open it is a glass canopy over the apron.
-    No track inside, so nothing runs back under the ceiling over the lifts."""
+    No track inside, so nothing runs back under the ceiling over the lifts. The leaf (glass, and frame with
+    its ram brackets) is built closed as its own object pivoting on the head, and turned open; the rams are
+    their own object too, so the web viewer can move the leaf and draw the rams to follow."""
     GAP = 0.12                                                          # jamb to leaf: room for the ram
     L, R = c - DOOR_W / 2 + GAP, c + DOOR_W / 2 - GAP
     yh, zh = -WALL / 2, DOOR_H
+    k = DOORS.index(c)
     def frame(th):
         dv = Vector((0, -math.sin(th), -math.cos(th)))                  # hinge -> bottom edge
         nv = Vector((0, math.cos(th), -math.sin(th)))                   # leaf's inner face (underside when open)
         return dv, nv
-    th = math.radians(95.0 if opened else 0.0)
+    th = math.radians(DOOR_OPEN_DEG if opened else 0.0)
+    d0, n0 = frame(0.0)
     dvec, nvec = frame(th)
-    def P(u, v, d=dvec):
+    def P(u, v, d=d0):
         return Vector((u, yh + d.y * v, zh + d.z * v))
+    LG, LF, RM = MB(), MB(), MB()
     H = DOOR_H - 0.01
-    GL.poly([P(L, 0.0), P(R, 0.0), P(R, H), P(L, H)])
+    LG.poly([P(L, 0.0), P(R, 0.0), P(R, H), P(L, H)])
     for v in (0.04, H - 0.04):
-        FR.beam(P(L, v), P(R, v), 0.08, 0.09, dvec)
-    for k in range(5):
-        u = min(max(L + k * (R - L) / 4, L + 0.04), R - 0.04)
-        FR.beam(P(u, 0.0), P(u, H), 0.08, 0.09, (1, 0, 0))
+        LF.beam(P(L, v), P(R, v), 0.08, 0.09, d0)
+    for i in range(5):
+        u = min(max(L + i * (R - L) / 4, L + 0.04), R - 0.04)
+        LF.beam(P(u, 0.0), P(u, H), 0.08, 0.09, (1, 0, 0))
     # Hydraulic rams: one each side, in the 120 mm gap between the steel jamb and the leaf, so they sit
     # inside the opening. As in the client's reference, they lie shallow under the open canopy: the barrel
     # pivots high on the jamb (7/10 of the door height) and the rod's clevis is on a bracket off the leaf's
@@ -1045,30 +1147,42 @@ def tilt_door(c, opened):
     yb = -0.07
     def top(xs, d, n):
         return P(xs, VA, d) + n * NB
+    rams = []
     for sgn in (-1, 1):
         jf = c + sgn * (DOOR_W / 2 - 0.02)                              # jamb inner face
         xs = c + sgn * (DOOR_W / 2 - 0.07)                              # ram centreline
         xl = c + sgn * (DOOR_W / 2 - GAP)                               # leaf edge
         a = Vector((xs, yb, ZB))
+        b0 = top(xs, d0, n0)                                            # clevis, door closed
         b = top(xs, dvec, nvec)
-        lc = (top(xs, *frame(0.0)) - a).length                          # closed length sets the barrel
+        lc = (b0 - a).length                                            # closed length sets the barrel
         u = (b - a).normalized()
         lt = (b - a).length
         bar = lc - 0.14
-        FR.tube(a, a + u * bar, 0.035)                                  # barrel
+        RM.tube(a, a + u * bar, 0.035)                                  # barrel
         if lt - bar > 0.30:
             st = min(bar - 0.10, lt - bar - 0.12)
-            FR.tube(a + u * (bar - 0.06), a + u * (bar + st), 0.025)    # second stage
-            FR.tube(a + u * (bar + st - 0.05), b, 0.014)                # chrome rod
+            RM.tube(a + u * (bar - 0.06), a + u * (bar + st), 0.025)    # second stage
+            RM.tube(a + u * (bar + st - 0.05), b, 0.014)                # chrome rod
         else:
-            FR.tube(a + u * (bar - 0.06), b, 0.014)
-        FR.tube(a - u * 0.05, a, 0.022)                                 # base eye
+            RM.tube(a + u * (bar - 0.06), b, 0.014)
+        RM.tube(a - u * 0.05, a, 0.022)                                 # base eye
         lo, hi = sorted((jf, xs + sgn * 0.045))
         FR.box(lo, hi, yb - 0.05, yb + 0.05, ZB - 0.09, ZB + 0.09)      # pivot plate on the jamb
         FR.tube(Vector((jf, yb, ZB)), Vector((xs + sgn * 0.05, yb, ZB)), 0.011)
-        FR.beam(P(xs + sgn * 0.04, VA) + nvec * 0.045, P(xl - sgn * 0.02, VA) + nvec * 0.045,
-                0.10, 0.09, dvec)                                       # clevis bracket off the stile
-        FR.tube(Vector((b.x + sgn * 0.045, b.y, b.z)), Vector((b.x - sgn * 0.045, b.y, b.z)), 0.011)
+        LF.beam(P(xs + sgn * 0.04, VA) + n0 * 0.045, P(xl - sgn * 0.02, VA) + n0 * 0.045,
+                0.10, 0.09, d0)                                         # clevis bracket off the stile
+        LF.tube(Vector((b0.x + sgn * 0.045, b0.y, b0.z)), Vector((b0.x - sgn * 0.045, b0.y, b0.z)), 0.011)
+        rams.append(dict(a=list(a), b=list(b0), bar=bar))
+    hinge = Vector((c, yh, zh))
+    for mb, nm, mat, col in ((LG, "glass", MAT["glass"], C_GLASS), (LF, "frame", MAT["steel"], C_STEEL)):
+        o = mb.obj("Door %d %s" % (k, nm), mat, col)
+        o.data.transform(Matrix.Translation(-hinge))
+        o.location = hinge
+        o.rotation_euler = (-th, 0, 0)
+        o["move"] = "door%d" % k
+    RM.obj("Door %d rams" % k, MAT["steel"], C_STEEL)["ram"] = k
+    DOOR_RIG[k] = dict(x=c, hinge=list(hinge), open_deg=DOOR_OPEN_DEG, rams=rams, lounge=(k == 0))
 
 
 def door(c):
@@ -1426,36 +1540,47 @@ def _B(mb, x0, x1, y0, y1, z0, z1):
     mb.box(min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1), min(z0, z1), max(z0, z1))
 
 
+RAMPS = []
+LIFT_RIG = {}          # bay -> how its carriage, ramps and cables move, for the web export
+
+
 def lift(c):
+    """One Pro Park 9 Plus. The posts, power unit and labels are fixed (LM); the carriage (crossbeams, runways,
+    drip trays, cylinder) is its own object per bay so it can come down, the front ramps hang on their own
+    hinges, and the four cables run from the carriage to the post tops."""
     P, px, top, H = POST, LIFT["postX"], LIFT["top"], LIFT["postH"]
     yF, yR, rT, rC, rW = LIFT["yF"], LIFT["yR"], LIFT["runT"], LIFT["runC"], LIFT["runW"]
-    LP, LK, LC, LD = LM["lift"], LM["lift_k"], LM["lift_ch"], LM["diamond"]
+    bay = BAYS.index(c) + 1
+    CM = {k: MB() for k in LM}                                        # the carriage, by material
+    CB = MB()                                                          # cables
+    sP, sK = LM["lift"], LM["lift_k"]
+    LP, LK, LC, LD = CM["lift"], CM["lift_k"], CM["lift_ch"], CM["diamond"]
     zc1 = top - rT                    # crossbeam top, runway underside
     zc0 = zc1 - 0.19
     for sx in (-1, 1):
         xo, xi, xm = c + sx * (px + P / 2), c + sx * (px - P / 2), c + sx * px
         for yy in (yF, yR):
-            _B(LP, xo - sx * 0.008, xo, yy - P / 2, yy + P / 2, 0.016, H)                    # post web
+            _B(sP, xo - sx * 0.008, xo, yy - P / 2, yy + P / 2, 0.016, H)                    # post web
             for sy in (-1, 1):
-                _B(LP, xi, xo, yy + sy * (P / 2 - 0.006), yy + sy * P / 2, 0.016, H)         # flanges
-                _B(LP, xi, xi + sx * 0.006, yy + sy * (P / 2 - 0.028), yy + sy * P / 2, 0.016, H)   # return lips
+                _B(sP, xi, xo, yy + sy * (P / 2 - 0.006), yy + sy * P / 2, 0.016, H)         # flanges
+                _B(sP, xi, xi + sx * 0.006, yy + sy * (P / 2 - 0.028), yy + sy * P / 2, 0.016, H)   # return lips
             z = 0.40
             while z < H - 0.2:                                                             # slotted lock ladder
-                _B(LK, xo - sx * 0.015, xo - sx * 0.008, yy - 0.03, yy + 0.03, z, z + 0.07)
+                _B(sK, xo - sx * 0.015, xo - sx * 0.008, yy - 0.03, yy + 0.03, z, z + 0.07)
                 z += 0.10
-            _B(LP, xm - 0.13, xm + 0.13, yy - 0.11, yy + 0.11, 0, 0.016)                       # base plate
+            _B(sP, xm - 0.13, xm + 0.13, yy - 0.11, yy + 0.11, 0, 0.016)                       # base plate
             for ax_, ay_ in ((-1, -1), (-1, 1), (1, -1), (1, 1)):
-                LK.cyl((xm + ax_ * 0.1, yy + ay_ * 0.08, 0.028), 0.011, 0.024, "z", 12)        # anchor nuts
-            _B(LP, xi, xo, yy - P / 2 - 0.004, yy + P / 2 + 0.004, H, H + 0.012)               # top cap
-            LK.cyl((xm - sx * 0.02, yy + 0.035, H + 0.03), 0.014, 0.036, "z", 12)             # cable anchor nut
+                sK.cyl((xm + ax_ * 0.1, yy + ay_ * 0.08, 0.028), 0.011, 0.024, "z", 12)        # anchor nuts
+            _B(sP, xi, xo, yy - P / 2 - 0.004, yy + P / 2 + 0.004, H, H + 0.012)               # top cap
+            sK.cyl((xm - sx * 0.02, yy + 0.035, H + 0.03), 0.014, 0.036, "z", 12)             # cable anchor nut
             _B(LP, xi + sx * 0.012, xo - sx * 0.02, yy - (P / 2 - 0.012), yy + (P / 2 - 0.012),
                zc0 - 0.1, zc1 + 0.06)                                                          # carriage
             for sy in (-1, 1):                                                                 # UHMW slide pads
-                _B(LM["lift_tray"], xi + sx * 0.02, xo - sx * 0.03, yy + sy * (P / 2 - 0.012),
+                _B(CM["lift_tray"], xi + sx * 0.02, xo - sx * 0.03, yy + sy * (P / 2 - 0.012),
                    yy + sy * (P / 2 - 0.007), zc0 - 0.08, zc0 - 0.02)
             _B(LK, xi, xi - sx * 0.09, yy - 0.055, yy + 0.055, zc1, zc1 + 0.10)                # lock latch housing
             LK.cyl((xi - sx * 0.05, yy - 0.103, (zc0 + zc1) / 2), 0.07, 0.016, "y", 28)       # cable sheave
-            LC.cyl((xm - sx * 0.02, yy + 0.035, (zc1 + 0.06 + H) / 2), 0.0045, H - zc1 - 0.06, "z", 8)   # cable
+            CB.cyl((xm - sx * 0.02, yy + 0.035, (zc1 + 0.06 + H) / 2), 0.0045, H - zc1 - 0.06, "z", 8)   # cable
         for yy in (yF, yR):
             pass
     for yy in (yF, yR):                                                                       # box crossbeams
@@ -1486,17 +1611,24 @@ def lift(c):
         LK.cyl((xr, ry0 - 0.012, hz), 0.017, rW - 0.01, "x", 16)                              # hinge
         dv = Vector((0, -math.cos(math.radians(84)), -math.sin(math.radians(84))))   # hanging close to plumb
         h0 = Vector((xr, ry0 - 0.012, hz))
-        LD.beam(h0, h0 + dv * 0.94, rW - 0.04, 0.012, (1, 0, 0))
+        RD, RP = MB(), MB()
+        RD.beam(h0, h0 + dv * 0.94, rW - 0.04, 0.012, (1, 0, 0))
         for xs_ in (xa + 0.016, xb - 0.016):
-            LP.beam(Vector((xs_, h0.y, h0.z)), Vector((xs_, h0.y, h0.z)) + dv * 0.92, 0.008, 0.045, (1, 0, 0))
+            RP.beam(Vector((xs_, h0.y, h0.z)), Vector((xs_, h0.y, h0.z)) + dv * 0.92, 0.008, 0.045, (1, 0, 0))
+        rk = "ramp%d%s" % (bay, "L" if sx < 0 else "R")
+        for mb_, mk_ in ((RD, "diamond"), (RP, "lift")):
+            o_ = mb_.obj("Lift %d ramp %s %s" % (bay, "L" if sx < 0 else "R", mk_), MAT[mk_], C_PROG)
+            o_.data.transform(Matrix.Translation(-h0)); o_.location = h0
+            o_["move"] = rk
+        RAMPS.append(dict(key=rk, hinge=list(h0), deg=84.0, len=0.94))
     # drip trays between the runways, sitting on the jack-rail lips
     ga, gb = c - (rC - rW / 2) + 0.004, c + (rC - rW / 2) - 0.004
     for yc in (CAR_Y - 1.42, CAR_Y, CAR_Y + 1.42):
         y0_, y1_ = yc - 0.68, yc + 0.68
-        _B(LM["lift_tray"], ga + 0.03, gb - 0.03, y0_ + 0.03, y1_ - 0.03, top - 0.085, top - 0.079)
+        _B(CM["lift_tray"], ga + 0.03, gb - 0.03, y0_ + 0.03, y1_ - 0.03, top - 0.085, top - 0.079)
         for a0, a1, b0, b1 in ((ga, gb, y0_, y0_ + 0.03), (ga, gb, y1_ - 0.03, y1_),
                                (ga, ga + 0.03, y0_, y1_), (gb - 0.03, gb, y0_, y1_)):
-            _B(LM["lift_tray"], a0, a1, b0, b1, top - 0.085, top - 0.044)
+            _B(CM["lift_tray"], a0, a1, b0, b1, top - 0.085, top - 0.044)
     # hydraulic cylinder in the driver's (west) runway, rod forward, with its sheave block
     xr = c - rC; zcy = zc1 + 0.05
     LK.tube((xr, yF + 0.5, zcy), (xr, yF + 2.2, zcy), 0.044, 28)
@@ -1506,27 +1638,37 @@ def lift(c):
     LK.cyl((xr, yF + 2.95, zcy), 0.055, 0.022, "z", 24)
     # power unit on the front face of the front driver's post
     xm, yfp = c - px, yF - P / 2
-    _B(LP, xm - 0.09, xm + 0.09, yfp - 0.008, yfp, 0.98, 1.58)                                 # mounting plate
+    _B(sP, xm - 0.09, xm + 0.09, yfp - 0.008, yfp, 0.98, 1.58)                                 # mounting plate
     _B(LM["lift_res"], xm - 0.08, xm + 0.08, yfp - 0.15, yfp - 0.008, 1.0, 1.30)              # reservoir
-    LK.cyl((xm + 0.05, yfp - 0.12, 1.31), 0.016, 0.03, "z", 12)                                # filler cap
-    _B(LK, xm - 0.065, xm + 0.065, yfp - 0.14, yfp - 0.01, 1.30, 1.37)                         # pump manifold
-    LK.cyl((xm, yfp - 0.075, 1.50), 0.07, 0.26, "z", 32)                                       # motor
-    LK.cyl((xm, yfp - 0.075, 1.635), 0.062, 0.012, "z", 32)
+    sK.cyl((xm + 0.05, yfp - 0.12, 1.31), 0.016, 0.03, "z", 12)                                # filler cap
+    _B(sK, xm - 0.065, xm + 0.065, yfp - 0.14, yfp - 0.01, 1.30, 1.37)                         # pump manifold
+    sK.cyl((xm, yfp - 0.075, 1.50), 0.07, 0.26, "z", 32)                                       # motor
+    sK.cyl((xm, yfp - 0.075, 1.635), 0.062, 0.012, "z", 32)
     for k in range(8):                                                                         # cooling fins
-        LK.cyl((xm, yfp - 0.075, 1.40 + k * 0.025), 0.073, 0.006, "z", 32)
-    _B(LK, xm + 0.045, xm + 0.10, yfp - 0.06, yfp - 0.008, 1.62, 1.74)                        # push-button station
-    LC.cyl((xm + 0.072, yfp - 0.064, 1.70), 0.011, 0.01, "y", 16)
-    LC.tube((xm - 0.065, yfp - 0.12, 1.335), (xm - 0.13, yfp - 0.16, 1.36), 0.006, 10)        # lowering lever
+        sK.cyl((xm, yfp - 0.075, 1.40 + k * 0.025), 0.073, 0.006, "z", 32)
+    _B(sK, xm + 0.045, xm + 0.10, yfp - 0.06, yfp - 0.008, 1.62, 1.74)                        # push-button station
+    LM["lift_ch"].cyl((xm + 0.072, yfp - 0.064, 1.70), 0.011, 0.01, "y", 16)
+    LM["lift_ch"].tube((xm - 0.065, yfp - 0.12, 1.335), (xm - 0.13, yfp - 0.16, 1.36), 0.006, 10)        # lowering lever
     _B(LM["lift_dec"], xm - 0.13, xm - 0.11, yfp - 0.17, yfp - 0.15, 1.35, 1.37)
     hose = [Vector((xm - 0.03, yfp - 0.12, 1.37)), Vector((xm - 0.03, yfp - 0.12, zc0 - 0.06)),
             Vector((xr, yfp - 0.12, zc0 - 0.06)), Vector((xr, yF + 0.3, zc0 - 0.06)), Vector((xr, yF + 0.45, zcy - 0.03))]
-    for h0_, h1_ in zip(hose, hose[1:]):
+    sK.tube(hose[0], hose[1], 0.009, 12)                                                       # riser: fixed
+    for h0_, h1_ in zip(hose[1:], hose[2:]):
         LK.tube(h0_, h1_, 0.009, 12)
     for sx in (-1, 1):                                                                        # safety labels
         _B(LM["lift_dec"], c + sx * px - 0.045, c + sx * px + 0.045, yfp - 0.0015, yfp - 0.0003, 1.75, 1.87)
     LC.tube((c - px + 0.30, yF - 0.10, zc0 + 0.05), (c - px + 0.30, yF - 0.22, zc0 + 0.05), 0.008, 10)   # lock release
     LC.tube((c - px + 0.30, yF - 0.22, zc0 + 0.05), (c - px + 0.45, yF - 0.22, zc0 + 0.05), 0.008, 10)
-    _B(LM["lift_dec"], c - px + 0.38, c - px + 0.46, yF - 0.235, yF - 0.205, zc0 + 0.035, zc0 + 0.065)
+    _B(CM["lift_dec"], c - px + 0.38, c - px + 0.46, yF - 0.235, yF - 0.205, zc0 + 0.035, zc0 + 0.065)
+    for k_, mb_ in CM.items():
+        if mb_.v:
+            mb_.obj("Lift %d carriage %s" % (bay, k_), MAT[k_], C_PROG)["move"] = "lift%d" % bay
+    cb = CB.obj("Lift %d cables" % bay, MAT["lift_ch"], C_PROG)
+    cb.data.transform(Matrix.Translation((0, 0, -H))); cb.location = (0, 0, H)
+    cb["move"] = "cable%d" % bay
+    LIFT_RIG[bay] = dict(x=c, top=top, drop=zc0 - 0.03, cable=dict(key="cable%d" % bay, z_top=H, z_bot=zc1 + 0.06),
+                         ramps=RAMPS[:])
+    RAMPS.clear()
 
 
 for c in BAYS:
@@ -1591,13 +1733,38 @@ def origin_to_foot(o):
     o.matrix_world = o.matrix_world @ Matrix.Translation(pl)
 
 
-def car_mat(o, m):
-    n = (m.name if m else "").lower()
-    if any(k in n for k in ("tyre", "tire", "rubber")):
-        return MAT["tyre"]
-    if any(k in n for k in ("glass", "window")):
-        return None
-    return None
+# Paint, one colour per car (the prepared GLBs name their materials by part: CarBody, CarDark, CarRim, CarGlass,
+# CarLight, CarRubber), each over a clear coat.
+PAINT = {"gt3-992": ("Guards red", (0.42, 0.014, 0.012), 0.0, 0.32),
+         "911-singer": ("Oak green metallic", (0.035, 0.075, 0.05), 0.55, 0.3),
+         "930-turbo": ("Black", (0.012, 0.012, 0.014), 0.0, 0.25),
+         "911-classic": ("Slate grey metallic", (0.16, 0.17, 0.18), 0.6, 0.32),
+         "911-1964": ("Bahama yellow", (0.72, 0.43, 0.05), 0.0, 0.32)}
+
+
+def paint_mat(cid):
+    name, col, metal, rough = PAINT.get(cid, ("Paint", (0.5, 0.5, 0.5), 0.0, 0.3))
+    m = principled("Paint %s (%s)" % (name, cid), col, rough, metal)
+    b = m.node_tree.nodes["Principled BSDF"]
+    if "Coat Weight" in b.inputs:
+        b.inputs["Coat Weight"].default_value = 1.0
+        b.inputs["Coat Roughness"].default_value = 0.03
+    return m
+
+
+MAT.update(car_trim=principled("Car trim", (0.02, 0.02, 0.022), 0.5),
+           car_rim=principled("Car wheels", (0.62, 0.62, 0.64), 0.28, 1.0),
+           car_glass=principled("Car glass", (0.01, 0.012, 0.014), 0.05),
+           car_lens=principled("Car lamps", (0.78, 0.78, 0.76), 0.12))
+
+
+def car_mats(cid):
+    body = paint_mat(cid)
+    def f(o, m):
+        n = (m.name if m else "").split(".")[0]
+        return {"CarBody": body, "CarDark": MAT["car_trim"], "CarRim": MAT["car_rim"], "CarGlass": MAT["car_glass"],
+                "CarLight": MAT["car_lens"], "CarRubber": MAT["tyre"]}.get(n)
+    return f
 
 
 IMPORTED = {}
@@ -1608,8 +1775,9 @@ for cid, cx, z0 in CARS:
         try:
             objs = import_glb(path, C_PROG)
             if objs:
-                p = place(objs, (cx, CAR_Y, z0), 0.0, car_mat)
+                p = place(objs, (cx, CAR_Y, z0), 0.0, car_mats(cid))
                 p.name = "Car " + cid
+                p["car_id"] = cid
                 ok = True
         except Exception as e:
             print("car import failed", cid, e)
@@ -2019,7 +2187,7 @@ def ms_material(folder):
     m, nt, out = new_mat("Megascans " + folder.replace("_", " "))
     N, L = nt.nodes, nt.links
     def tex(kind, data=False):
-        fs = glob.glob(os.path.join(MS_DIR, folder, "*_%s.jpg" % kind))
+        fs = sorted(f for f in glob.glob(os.path.join(MS_DIR, folder, "*_%s.jpg" % kind)) if "Billboard" not in f)
         if not fs:
             return None
         t = N.new("ShaderNodeTexImage"); t.image = bpy.data.images.load(fs[0], check_existing=True)
@@ -3935,15 +4103,67 @@ def bed(x0, x1, y0, y1, n, rmin, rmax, z=-0.1, col=C_SITE):
         plant(random.uniform(x0, x1), random.uniform(y0, y1), random.uniform(rmin, rmax), z=z, col=col)
 
 
-bed(XO - WALL - 3.6, XO - WALL - 0.25, -0.4, D + 1.5, 80, 0.25, 0.6)          # dense, up to the glass
-bed(XO - WALL - 5.5, XO - WALL - 3.2, 0.5, D + 3.0, 24, 0.35, 0.7)
-bed(XO - 4.0, X_E + 2.0, D + WALL + 0.9, D + WALL + 2.6, 55, 0.25, 0.6)         # along the back wall
-bed(X_E + WALL + 0.2, X_E + WALL + 2.2, -0.5, D + 2.0, 25, 0.3, 0.7)
-bed(XO - 5.0, XO - WALL - 0.2, -6.0, -1.0, 26, 0.3, 0.8)
-for (x, y, h, r) in ((XO - 10, -6, 7.0, 2.6), (XO - 14, 4, 8.5, 3.0), (X_W + 3, D + 8, 9.0, 3.2),
-                     (X_W + 12, D + 7, 8.0, 3.0), (X_E + 5.0, D + 4.0, 7.5, 2.8), (X_E + 6.5, -7.0, 6.0, 2.2),
-                     (XO - 7, D + 12.5, 8.0, 3.0), (XO - 16, D + 5, 9.5, 3.4)):
-    tree(x, y, h, r)
+# Landscape: a desert garden of photo-scanned plants (Quixel Megascans, free on Fab), in drifts. Tall
+# spineless yuccas and columnar cacti for height, golden barrel cacti, aloes, red fountain grass, grey
+# rhazya and rosemary mounds and kangaroo paw, round the house on all sides; olive trees beyond. Placed by
+# dart-throwing with a spacing per plant, kept off the stepping stones; the lighter scan variants only.
+LANDSCAPE = {           # folder: (variants, height range in metres or None for its own size x scale range, spacing)
+    "spineless_yucca": ("BCDE", (1.6, 3.0), 1.5),
+    "column_cactus": ("A", (1.2, 2.2), 0.9),
+    "barrel_cactus": ("A", None, 0.7),
+    "aloe_vera": ("BCF", None, 0.75),
+    "red_fountain_grass": ("ABD", None, 0.8),
+    "rhazya": ("FGH", None, 0.95),
+    "rosemary": ("DEFG", None, 0.8),
+    "kangaroo_paw": ("ABC", None, 0.7),
+}
+SCALE = {"barrel_cactus": (1.2, 1.9), "aloe_vera": (1.0, 1.4), "red_fountain_grass": (1.0, 1.35),
+         "rhazya": (1.0, 1.4), "rosemary": (1.4, 2.0), "kangaroo_paw": (0.85, 1.1)}
+_rl = random.Random(23)
+_placed = []
+
+
+def _clear(x, y, r):
+    if XO - 2.4 < x < XO - 0.7 and -6.7 < y < -0.8:                  # the stepping stones
+        return False
+    return all((x - px_) ** 2 + (y - py_) ** 2 > (r + pr_) ** 2 for px_, py_, pr_ in _placed)
+
+
+def drift(x0, x1, y0, y1, mix, n, tries=60):
+    """n plants in the rectangle, species drawn by weight from mix ({folder: weight}), in small clumps."""
+    names, w = zip(*mix.items())
+    for _ in range(n):
+        f = _rl.choices(names, w)[0]
+        vars_, hr, sp = LANDSCAPE[f]
+        for _t in range(tries):
+            x, y = _rl.uniform(x0, x1), _rl.uniform(y0, y1)
+            if _clear(x, y, sp * 0.5):
+                break
+        else:
+            continue
+        v = _rl.choice(vars_)
+        if hr:
+            o = ms_place(f, v, (x, y, -0.1), height=_rl.uniform(*hr), rot=_rl.uniform(0, 6.28))
+        else:
+            o = ms_place(f, v, (x, y, -0.1), scale=_rl.uniform(*SCALE.get(f, (1.0, 1.2))), rot=_rl.uniform(0, 6.28))
+        if o:
+            for c_ in list(o.users_collection):
+                c_.objects.unlink(o)
+            C_SITE.objects.link(o)
+            o["landscape"] = 1
+        _placed.append((x, y, sp * 0.5))
+
+
+WEST = {"spineless_yucca": 2, "column_cactus": 3, "barrel_cactus": 4, "aloe_vera": 4, "red_fountain_grass": 5,
+        "rhazya": 3, "rosemary": 3, "kangaroo_paw": 3}
+drift(XO - WALL - 6.0, XO - WALL - 0.4, -0.6, D + 2.5, WEST, 36)                 # the garden off the glass gable
+drift(XO - 5.0, XO - WALL - 0.2, -6.0, -1.0, {"aloe_vera": 3, "barrel_cactus": 3, "red_fountain_grass": 2,
+                                               "column_cactus": 1}, 10)        # by the stepping stones
+drift(XO - 4.0, X_E + 2.0, D + WALL + 0.9, D + WALL + 2.8,
+      {"rosemary": 3, "rhazya": 3, "red_fountain_grass": 3, "kangaroo_paw": 2, "spineless_yucca": 1}, 26)   # north
+drift(X_E + WALL + 0.3, X_E + WALL + 2.4, -0.5, D + 2.0,
+      {"rhazya": 3, "red_fountain_grass": 2, "aloe_vera": 1, "spineless_yucca": 1}, 12)                    # east
+
 
 # Lounge planting: photo-scanned plants in matte stoneware and concrete planters, grouped in the south-west
 # corner (bird of paradise and elephant ear), spaced along the glass (snake plants, a dragon tree), a lady palm
@@ -3977,8 +4197,13 @@ def planter(kind, mat, cx, cy, D, H):
     return zs_ + 0.004
 
 
+_OLV = {}
+
+
 def olive_leaf_mat():
-    """Olive leaves: dark grey-green above, silvery beneath, each leaf a touch lighter or darker."""
+    """Olive leaves: dark grey-green above, silvery beneath, each leaf a touch lighter or darker. Made once."""
+    if "m" in _OLV:
+        return _OLV["m"]
     m, nt, out = new_mat("Olive leaf")
     N, L = nt.nodes, nt.links
     b = N.new("ShaderNodeBsdfPrincipled"); b.inputs["Roughness"].default_value = 0.48
@@ -3994,13 +4219,17 @@ def olive_leaf_mat():
     ms = N.new("ShaderNodeMixShader"); ms.inputs[0].default_value = 0.18
     L.new(b.outputs[0], ms.inputs[1]); L.new(tl.outputs[0], ms.inputs[2]); L.new(ms.outputs[0], out.inputs[0])
     m.diffuse_color = (0.2, 0.25, 0.16, 1)
+    _OLV["m"] = m
     return m
 
 
-def olive_tree(cx, cy, z0, H, seed=11):
+def olive_tree(cx, cy, z0, H, seed=11, bark=None, coarse=1.0, girth=1.0):
     """A young olive: three slim, gently wandering trunks leaning apart, an airy oval crown of thin branches
-    and twigs set with pairs of narrow leaves."""
+    and twigs set with pairs of narrow leaves. bark: the builder for the wood (the pot's by default); coarse
+    makes the leaves larger and fewer (for trees seen from further off), girth thickens the wood."""
     rnd = random.Random(seed); lv = MB(); up = Vector((0, 0, 1))
+    sc = max(1.0, H / 2.2) ** 0.85                      # branch and twig lengths grow with the tree
+    BK = bark if bark is not None else PLB["bark"]
     def path(p, d, Lp, n, wob, lift=0.0):
         pts = [Vector(p)]; d = Vector(d).normalized()
         for _ in range(n):
@@ -4019,17 +4248,17 @@ def olive_tree(cx, cy, z0, H, seed=11):
         F = [tuple(range(seg - 1, -1, -1)), tuple(range((n - 1) * seg, n * seg))]
         F += [(i * seg + k, i * seg + (k + 1) % seg, (i + 1) * seg + (k + 1) % seg, (i + 1) * seg + k)
               for i in range(n - 1) for k in range(seg)]
-        PLB["bark"].solid(V, F)
+        BK.solid(V, F)
     def leaf(p, t, s):
         dv = (t * 0.55 + s * 0.8 + Vector((0, 0, rnd.uniform(-0.4, 0.1)))).normalized()
         w = dv.cross(up); w = w.normalized() if w.length > 1e-3 else s
         nr = w.cross(dv).normalized()
         tw = rnd.uniform(-0.7, 0.7); w2 = w * math.cos(tw) + nr * math.sin(tw); n2 = nr * math.cos(tw) - w * math.sin(tw)
-        Ll = rnd.uniform(0.05, 0.075); Wl = Ll * rnd.uniform(0.14, 0.19); f = Wl * 0.3; p0 = p + dv * 0.004
+        Ll = rnd.uniform(0.05, 0.075) * coarse; Wl = Ll * rnd.uniform(0.14, 0.19); f = Wl * 0.3; p0 = p + dv * 0.004
         V = [p0, p0 + dv * Ll * 0.3 + w2 * Wl * 0.45 + n2 * f, p0 + dv * Ll * 0.3 - w2 * Wl * 0.45 + n2 * f,
              p0 + dv * Ll * 0.65 + w2 * Wl * 0.42 + n2 * f, p0 + dv * Ll * 0.65 - w2 * Wl * 0.42 + n2 * f, p0 + dv * Ll - n2 * f * 0.5]
         lv.solid(V, [(0, 1, 3, 5), (0, 5, 4, 2)])
-    def leaves_on(pts, start=0.0, step=0.022):
+    def leaves_on(pts, start=0.0, step=0.022 * coarse):
         sm_, acc = [], 0.0
         for a, b in zip(pts, pts[1:]):
             sl = (b - a).length; t = (b - a) / sl
@@ -4047,7 +4276,7 @@ def olive_tree(cx, cy, z0, H, seed=11):
         az = 2 * math.pi * k / 3 + rnd.uniform(-0.3, 0.3); lean = math.radians(rnd.uniform(5, 11))
         d = Vector((math.sin(lean) * math.cos(az), math.sin(lean) * math.sin(az), math.cos(lean)))
         tr = path((cx + 0.03 * math.cos(az), cy + 0.03 * math.sin(az), z0 - 0.02), d, H * rnd.uniform(0.88, 1.0), 16, 0.07, 0.04)
-        limb(tr, 0.022, 0.004)
+        limb(tr, 0.022 * girth, 0.004 * girth)
         for i, p in enumerate(tr[:-1]):
             h = (p.z - z0) / H
             if h < 0.36:
@@ -4056,12 +4285,12 @@ def olive_tree(cx, cy, z0, H, seed=11):
                 f = math.sin(math.pi * min(1.0, (h - 0.33) / 0.67))           # an oval crown, fullest mid-height
                 a2 = rnd.uniform(0, 2 * math.pi); el = math.radians(rnd.uniform(25, 55))
                 bd = Vector((math.cos(el) * math.cos(a2), math.cos(el) * math.sin(a2), math.sin(el)))
-                br = path(p, bd, (0.15 + 0.36 * f) * rnd.uniform(0.75, 1.15), 6, 0.18, 0.02)
-                limb(br, 0.0075 * (1 - h * 0.4), 0.0025, 6)
+                br = path(p, bd, (0.15 + 0.36 * f) * sc * rnd.uniform(0.75, 1.15), 6, 0.18, 0.02)
+                limb(br, 0.0075 * (1 - h * 0.4) * girth, 0.0025 * girth ** 0.5, 6)
                 leaves_on(br, 0.35)
                 for j in range(2, len(br) - 1):
                     td = ((br[j] - br[j - 1]).normalized() + Vector((rnd.gauss(0, 0.7), rnd.gauss(0, 0.7), rnd.uniform(-0.2, 0.6)))).normalized()
-                    tw_ = path(br[j], td, rnd.uniform(0.08, 0.2) * (0.6 + f * 0.6), 4, 0.25, -0.03)
+                    tw_ = path(br[j], td, rnd.uniform(0.08, 0.2) * (0.6 + f * 0.6) * sc, 4, 0.25, -0.03)
                     limb(tw_, 0.0025, 0.0015, 5)
                     leaves_on(tw_)
         leaves_on(tr, 0.8)
@@ -4087,6 +4316,16 @@ for (nm, fd, var, px, py, kind, mat, Dp, Hp, ph_, rot) in (
 _ox, _oy = -8.979, 7.349                                   # where the client set it
 _zo = planter("belly", "pl_white", _ox, _oy, 0.66, 0.56)
 potted("Potted olive tree", (_ox, _oy, 0.0), pot_parts() + [olive_tree(_ox, _oy, _zo, 2.2)])
+
+# olive trees beyond, built like the potted one but at full size, the leaves coarser so they stay light
+for i_, (x, y, h) in enumerate(((XO - 10, -6, 5.2), (XO - 14, 4, 6.0), (X_W + 3, D + 8, 6.2), (X_W + 12, D + 7, 5.6),
+                                 (X_E + 5.0, D + 4.0, 5.4), (X_E + 6.5, -7.0, 4.8), (XO - 16, D + 5, 6.4))):
+    _bk = MB()
+    _lv = olive_tree(x, y, -0.1, h, seed=101 + i_, bark=_bk, coarse=2.0, girth=h / 1.6)
+    for c_ in list(_lv.users_collection):
+        c_.objects.unlink(_lv)
+    C_SITE.objects.link(_lv); _lv.name = "Olive tree %d leaves" % i_; _lv["landscape"] = 1
+    _bo = _bk.obj("Olive tree %d" % i_, MAT["bark"], C_SITE); _bo["landscape"] = 1
 
 
 # Linear planter along the glass, as long as the coffee table (55") and square to it: a charcoal fiberstone trough
@@ -4718,6 +4957,11 @@ SC.camera = CAMS["gable"][0]
 C_LBL.hide_render = True
 for o in C_SITE.objects:
     o.hide_render = False
+# how the moving parts move, for the web export (blender/export_web.py), in Blender coordinates
+bpy.context.scene["web_rig"] = json.dumps(dict(
+    doors=DOOR_RIG, lifts=LIFT_RIG, door_w=DOOR_W, door_h=DOOR_H, car_y=CAR_Y,
+    cars=[dict(id=cid, x=cx, y=CAR_Y, z=z0, bay=BAYS.index(cx) + 1, upper=z0 > 0.1, model=bool(IMPORTED.get(cid)))
+          for cid, cx, z0 in CARS]))
 if ARGS.save:
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ARGS.out, "aframe-study.blend"), compress=True)
     print("SAVED")
