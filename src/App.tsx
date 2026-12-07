@@ -5,13 +5,13 @@ export default function App() {
   return <div className="app">
     <header className="site-header">
       <div className="brand">
-        <span className="kicker">Garage study · Concept</span>
+        <span className="kicker">A-frame garage · Concept</span>
         <strong>Collector's Garage</strong>
       </div>
       <span />
       <div className="meta">
-        <span>56'-0" × 34'-0" · 15'-0" ceiling</span>
-        <small>5 Porsches · 4 lifts · lounge · daylit</small>
+        <span>A-frame · glass gable · lounge, library and planting</span>
+        <small>5 Porsches · lifts · light baked in Cycles</small>
       </div>
     </header>
     <main className="panes">
