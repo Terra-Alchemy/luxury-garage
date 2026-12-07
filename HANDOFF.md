@@ -9,6 +9,11 @@ earlier procedural white-clay garage (engine, lifts, in-browser daylight bake), 
    so those stay in the repo even though the page no longer loads them directly.
    - Floor: polished terrazzo, a seamless 1.6 m tile drawn with numpy into `exports/aframe/models/terrazzo-floor-2048-r<n>.png`
      (bump `TZ_REV` to redraw it).
+   - Paving: clay brick pavers (2-1/4" x 8") in a 45 deg herringbone with a soldier-course edge, on the driveway apron
+     (`APRON`) and the patio (`PATIO_R`: the covered porch plus `PATIO` = 14'-0" past the gable frame, the building's
+     width). Two seamless tiles drawn with numpy into `exports/aframe/models/paver-{herringbone,soldier}-2048-r<n>.png`
+     with a `-height` map for bump (bump `HB_REV` to redraw). `paved()` lays a field and its borders; the west garden
+     drifts start past the patio and `_clear()` keeps plants off the paving.
    - Cars: painted per car in `PAINT` (Guards red GT3, oak green Singer, black 930, slate classic, Bahama yellow 1964).
    - Landscape: Quixel Megascans desert plants from Fab (yucca, column and barrel cactus, aloe, red fountain grass,
      rhazya, rosemary, kangaroo paw), placed in drifts by `drift()`, plus seven olive trees; the scans live in
