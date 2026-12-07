@@ -17,10 +17,17 @@ export type Mode = 'orbit' | 'walk' | 'fly';
 export type Cam = {name: string; pos: number[]; target: number[]; hfov: number | null; ortho: number | null};
 type Lightmap = {file: string; scale: number; size: number};
 type Meta = {models: string[]; samples: number; atlas: number; lightmaps: Record<string, Lightmap>; sun: number[]; cameras: Cam[]; built: string};
-export type Snapshot = {mode: Mode; loaded: number; ready: boolean; error: string | null; cameras: Cam[]; samples: number; walkReady: boolean};
+/** The floor plan for the corner map: a picture of the model cut at hand height, and the ground it covers (x across, z down). */
+export type Plan = {url: string; x0: number; z0: number; x1: number; z1: number};
+/** Where the camera stands on the plan and which way it looks. */
+export type MapView = {x: number; z: number; fx: number; fz: number};
+export type Snapshot = {mode: Mode; loaded: number; ready: boolean; error: string | null; cameras: Cam[]; samples: number; walkReady: boolean; plan: Plan | null};
 
 const BASE = './aframe/';
 const SKY = new THREE.Color().setRGB(0.66, 0.74, 0.84, THREE.LinearSRGBColorSpace);
+const PLAN_CUT = 1.52; // m, as the Plan cut (5 ft)
+const PLAN_PX = 900; // the plan picture's longer side, in pixels
+const INK = new THREE.Color('#263a33');
 
 /** The fragment light chunk without three's diffuse image-based light: the bake is the diffuse light. */
 const SPEC_ONLY = THREE.ShaderChunk.lights_fragment_maps.replace(/iblIrradiance \+= getIBLIrradiance\( geometryNormal \);/, '');
@@ -45,10 +52,13 @@ export class AframeViewer {
   private hfov = 60;
   private mats: THREE.MeshStandardMaterial[] = [];
   private saved = {pos: new THREE.Vector3(), target: new THREE.Vector3(), hfov: 60};
-  private state: Snapshot = {mode: 'orbit', loaded: 0, ready: false, error: null, cameras: [], samples: 0, walkReady: false};
+  private state: Snapshot = {mode: 'orbit', loaded: 0, ready: false, error: null, cameras: [], samples: 0, walkReady: false, plan: null};
   private ro: ResizeObserver;
   private cleanup: (() => void)[] = [];
   center = new THREE.Vector3();
+  private bounds = new THREE.Box3();
+  private lastView = '';
+  onView: ((v: MapView) => void) | null = null;
 
   constructor(private host: HTMLElement, private onState: (s: Snapshot) => void) {
     const r = this.renderer = new THREE.WebGLRenderer({antialias: true, powerPreference: 'high-performance'});
@@ -105,7 +115,9 @@ export class AframeViewer {
       model.traverse(o => { if (/^Atlas[ _][023]$/.test(o.name)) box.expandByObject(o); }); // the loader writes 'Atlas 0' as Atlas_0
       if (box.isEmpty()) box.setFromObject(model);
       box.getCenter(this.center);
+      this.bounds.copy(box);
       this.reflect();
+      this.set({plan: this.drawPlan()});
       this.view('Overview');
       this.set({ready: true, loaded: 1});
     } catch (e) {
@@ -231,8 +243,71 @@ export class AframeViewer {
       this.renderer.toneMappingExposure = this.exposure;
       this.renderer.render(this.scene, this.camera);
       this.needs = false;
+      this.feedMap();
     }
   };
+
+  private feedMap() {
+    if (!this.onView) return;
+    const c = this.camera, d = c.getWorldDirection(new THREE.Vector3());
+    const v = {x: c.position.x, z: c.position.z, fx: d.x, fz: d.z};
+    const k = `${v.x.toFixed(2)} ${v.z.toFixed(2)} ${Math.atan2(v.fz, v.fx).toFixed(2)}`;
+    if (k !== this.lastView) { this.lastView = k; this.onView(v); }
+  }
+  /** Ask for the camera's place on the plan again (when the map first appears). */
+  refeed() { this.lastView = ''; this.feedMap(); }
+
+  /**
+   * The floor plan: the baked model from straight above, cut at hand height. Solids the cut opens
+   * (walls, casework) are drawn in ink: their inner faces are painted first, then the model over
+   * them, held back a hair so that only the faces seen inside a cut solid stay ink.
+   */
+  private drawPlan(): Plan | null {
+    const r = this.renderer, model = this.model, b = this.bounds;
+    if (!model || b.isEmpty()) return null;
+    const pad = 1.2;
+    const x0 = b.min.x - pad, x1 = b.max.x + pad, z0 = b.min.z - pad, z1 = b.max.z + pad;
+    const s = PLAN_PX / Math.max(x1 - x0, z1 - z0);
+    const pw = Math.round((x1 - x0) * s), ph = Math.round((z1 - z0) * s);
+    const cam = new THREE.OrthographicCamera(-(x1 - x0) / 2, (x1 - x0) / 2, (z1 - z0) / 2, -(z1 - z0) / 2, 0.1, 80);
+    cam.position.set((x0 + x1) / 2, PLAN_CUT + 30, (z0 + z1) / 2);
+    cam.up.set(0, 0, -1); // north (-z) up, x to the right
+    cam.lookAt(cam.position.x, 0, cam.position.z);
+    cam.updateMatrixWorld();
+
+    const ink = new THREE.MeshBasicMaterial({color: INK, side: THREE.BackSide, clippingPlanes: [this.clip]});
+    const meshes: [THREE.Mesh, THREE.Material][] = [];
+    model.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) meshes.push([m, m.material as THREE.Material]); });
+    const saved = {clip: this.clip.constant, pr: r.getPixelRatio(), auto: r.autoClear, exp: r.toneMappingExposure, bg: this.scene.background};
+    this.clip.constant = PLAN_CUT;
+    r.setPixelRatio(1); r.setSize(pw, ph, false);
+    r.toneMappingExposure = 1;
+    this.scene.background = new THREE.Color('#f7f8f3');
+    // 1: inner faces in ink (glass and leaves left out)
+    for (const [m, mat] of meshes) {
+      const sm = mat as THREE.MeshStandardMaterial;
+      if (sm.transparent || sm.alphaTest > 0) m.visible = false; else m.material = ink;
+    }
+    r.render(this.scene, cam);
+    // 2: the model over it, pushed back slightly so it loses to the ink only on the same face
+    for (const [m, mat] of meshes) {
+      m.visible = true; m.material = mat;
+      mat.polygonOffset = true; mat.polygonOffsetFactor = 1; mat.polygonOffsetUnits = 4;
+    }
+    r.autoClear = false;
+    r.render(this.scene, cam);
+    const out = document.createElement('canvas');
+    out.width = pw; out.height = ph;
+    out.getContext('2d')!.drawImage(r.domElement, 0, 0, pw, ph, 0, 0, pw, ph);
+
+    for (const [, mat] of meshes) mat.polygonOffset = false;
+    ink.dispose();
+    r.autoClear = saved.auto; r.toneMappingExposure = saved.exp;
+    this.scene.background = saved.bg; this.clip.constant = saved.clip;
+    r.setPixelRatio(saved.pr);
+    this.resize();
+    return {url: out.toDataURL('image/webp', 0.9), x0, z0, x1, z1};
+  }
 
   /** A named Blender camera, or 'Overview' (outside, from the south-west) or 'Plan' (from above). */
   view(name: string) {
