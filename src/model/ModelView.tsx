@@ -1,6 +1,7 @@
 import {useEffect, useRef, useState} from 'react';
 import {AframeViewer, type Mode, type Snapshot} from './viewer.ts';
 import {FLY_SPEED} from './walk.ts';
+import Minimap from './Minimap.tsx';
 
 const FT = 0.3048;
 const MAX_CUT = 32;
@@ -105,6 +106,7 @@ export default function ModelView() {
         </details>
       </div>}
     </aside>
+    {snap?.plan && <Minimap viewer={eng.current} plan={snap.plan} hidden={current === 'Plan' && mode === 'orbit'} />}
 
     <div className="md-bar" role="toolbar" aria-label="3D view controls">
       <div className="md-seg" role="group" aria-label="Navigation">
