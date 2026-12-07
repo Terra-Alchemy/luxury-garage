@@ -20,15 +20,13 @@ const CREDITS: [string, string, string][] = [
   ['Porsche 911 (1964)', 'tonielpro520', 'https://sketchfab.com/3d-models/1964-porsche-911-ab60b9e064e645ab96aeabe7772e4d49'],
 ];
 
-// The 3D view and its controls: navigation, views, level cut and display settings along the
-// bottom, and a side panel listing the views from the Blender study.
+// The 3D view and its controls along the bottom: navigation, a views menu (the cameras from the
+// Blender study, with the model credits), level cut and display settings.
 export default function ModelView() {
   const hostRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const eng = useRef<AframeViewer | null>(null);
   const [snap, setSnap] = useState<Snapshot | null>(null);
-  const narrow = () => window.innerWidth < 800;
-  const [panel, setPanel] = useState(() => !narrow());
   const [cut, setCut] = useState(MAX_CUT);
   const [ev, setEv] = useState(0);
   const [refl, setRefl] = useState(1);
@@ -36,6 +34,8 @@ export default function ModelView() {
   const [settings, setSettings] = useState(false);
   const [full, setFull] = useState(false);
   const [current, setCurrent] = useState('Overview');
+  const [menu, setMenu] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const e = new AframeViewer(hostRef.current!, setSnap);
@@ -52,6 +52,15 @@ export default function ModelView() {
     document.addEventListener('fullscreenchange', onFull);
     return () => document.removeEventListener('fullscreenchange', onFull);
   }, []);
+  // The views menu closes on a click outside it or on Esc.
+  useEffect(() => {
+    if (!menu) return;
+    const onDown = (e: PointerEvent) => { if (!menuRef.current?.contains(e.target as Node)) setMenu(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenu(false); };
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('pointerdown', onDown); document.removeEventListener('keydown', onKey); };
+  }, [menu]);
   const toggleFull = () => { if (document.fullscreenElement) void document.exitFullscreen(); else void rootRef.current?.requestFullscreen().catch(() => {}); };
 
   const mode = snap?.mode ?? 'orbit';
@@ -59,7 +68,7 @@ export default function ModelView() {
     if (name === 'Plan' && cut >= MAX_CUT) setCut(5);
     else if (name !== 'Plan' && cut < MAX_CUT) setCut(MAX_CUT);
     setCurrent(name);
-    if (narrow()) setPanel(false); // on a phone the panel covers the model
+    setMenu(false);
     eng.current?.view(name);
   };
   const keys = mode === 'walk'
@@ -68,6 +77,9 @@ export default function ModelView() {
   const cams = snap?.cameras ?? [];
   const tour = TOUR.map(n => cams.find(c => c.name === n)).filter(c => !!c);
   const rest = cams.filter(c => !TOUR.includes(c.name));
+  const order = ['Overview', 'Plan', ...tour.map(c => c.name), ...rest.map(c => c.name)];
+  const step = (d: number) => { const i = order.indexOf(current); view(order[(i + d + order.length) % order.length]); };
+  const item = (n: string) => <button key={n} type="button" role="menuitemradio" aria-checked={current === n} className={current === n ? 'on' : ''} onClick={() => view(n)}>{label(n)}</button>;
 
   return <div className="md" ref={rootRef}>
     <div className="md-canvas" ref={hostRef} />
@@ -79,41 +91,42 @@ export default function ModelView() {
         : <><span>Loading the model</span><i><b style={{width: `${Math.round(snap.loaded * 100)}%`}} /></i><em>{Math.round(snap.loaded * 100)}%</em></>}
     </div>}
 
-    <aside className={panel ? 'gp' : 'gp closed'} aria-label="Views">
-      <button type="button" className="gp-toggle" onClick={() => setPanel(o => !o)} aria-expanded={panel} title={panel ? 'Hide panel' : 'Show panel'}>
-        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><path d={panel ? 'M9 3 5 7l4 4' : 'M5 3l4 4-4 4'} /></svg>
-      </button>
-      {panel && <div className="gp-body">
-        <header className="gp-head">
-          <span className="kicker">A-frame study</span>
-          <h2>Views</h2>
-          <p>The cameras from the Blender study. The light is baked in Cycles{snap?.samples ? ` (up to ${snap.samples.toLocaleString()} samples)` : ''}: the afternoon sun from the south-west, the sky, and the pendants inside, with the light they bounce. Pick a view, then drag to look around it, or walk in.</p>
-        </header>
-        <nav className="gp-views">
-          {['Overview', 'Plan'].map(n => <button key={n} type="button" className={current === n ? 'on' : ''} onClick={() => view(n)}>{n}</button>)}
-          {tour.map(c => <button key={c.name} type="button" className={current === c.name ? 'on' : ''} onClick={() => view(c.name)}>{label(c.name)}</button>)}
-        </nav>
-        {rest.length > 0 && <details className="gp-more">
-          <summary>More views</summary>
-          <nav className="gp-views">{rest.map(c => <button key={c.name} type="button" className={current === c.name ? 'on' : ''} onClick={() => view(c.name)}>{label(c.name)}</button>)}</nav>
-        </details>}
-        <details className="gp-more">
-          <summary>Credits</summary>
-          <ul className="gp-credits">
-            {CREDITS.map(([car, by, url]) => <li key={url}>{car}: model by <a href={url} target="_blank" rel="noreferrer">{by}</a>, CC BY 4.0, reduced to clay</li>)}
-            <li>Plants from Quixel Megascans.</li>
-          </ul>
-        </details>
-      </div>}
-    </aside>
     {snap?.plan && <Minimap viewer={eng.current} plan={snap.plan} hidden={current === 'Plan' && mode === 'orbit'} />}
 
     <div className="md-bar" role="toolbar" aria-label="3D view controls">
       <div className="md-seg" role="group" aria-label="Navigation">
         {(['orbit', 'walk', 'fly'] as Mode[]).map(m => <button key={m} type="button" disabled={!snap?.ready} className={mode === m ? 'on' : ''} aria-pressed={mode === m} onClick={() => eng.current?.setMode(m)}>{{orbit: 'Orbit', walk: 'Walk', fly: 'Fly'}[m]}</button>)}
       </div>
-      <div className="md-seg" role="group" aria-label="Views">
-        {['Overview', 'Plan'].map(n => <button key={n} type="button" onClick={() => view(n)}>{n}</button>)}
+      <div className="md-views" ref={menuRef}>
+        <button type="button" className="md-step" aria-label="Previous view" title="Previous view" onClick={() => step(-1)}>
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M7.5 2.5 4 6l3.5 3.5" /></svg>
+        </button>
+        <button type="button" className={menu ? 'md-views-btn on' : 'md-views-btn'} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(o => !o)} title="Choose a view">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round"><path d="M1.5 5.5h2.2l1.3-2h6l1.3 2h2.2v8h-13z" /><circle cx="8" cy="9.2" r="2.4" /></svg>
+          <span>{label(current)}</span>
+          <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M2 6.5 5 3.5l3 3" /></svg>
+        </button>
+        <button type="button" className="md-step" aria-label="Next view" title="Next view" onClick={() => step(1)}>
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M4.5 2.5 8 6 4.5 9.5" /></svg>
+        </button>
+        {menu && <div className="md-menu" role="menu" aria-label="Views">
+          <div className="md-menu-list">
+            <div className="md-menu-group">{['Overview', 'Plan'].map(item)}</div>
+            <span className="md-menu-label">Walk-through</span>
+            <div className="md-menu-group">{tour.map(c => item(c.name))}</div>
+            {rest.length > 0 && <>
+              <span className="md-menu-label">More</span>
+              <div className="md-menu-group">{rest.map(c => item(c.name))}</div>
+            </>}
+          </div>
+          <details className="md-menu-credits">
+            <summary>Credits</summary>
+            <ul>
+              {CREDITS.map(([car, by, url]) => <li key={url}>{car}: model by <a href={url} target="_blank" rel="noreferrer">{by}</a>, CC BY 4.0, reduced to clay</li>)}
+              <li>Plants from Quixel Megascans.</li>
+            </ul>
+          </details>
+        </div>}
       </div>
       <div className="md-cut" role="group" aria-label="Level cut">
         <span>Cut <b>{cut >= MAX_CUT ? 'Off' : ftIn(cut * FT)}</b></span>
