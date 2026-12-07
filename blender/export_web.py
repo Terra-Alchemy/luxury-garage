@@ -342,7 +342,7 @@ def uv_area(me, layer):
     return tot
 
 
-def smart_uv(o, layer_name, margin=0.004):
+def smart_uv(o, layer_name, margin=0.004, aspect=True):
     me = o.data
     lay = me.uv_layers.get(layer_name) or me.uv_layers.new(name=layer_name)
     me.uv_layers.active = lay
@@ -350,7 +350,7 @@ def smart_uv(o, layer_name, margin=0.004):
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=margin, area_weight=0.0,
-                             correct_aspect=True, scale_to_bounds=False)
+                             correct_aspect=aspect, scale_to_bounds=False)
     bpy.ops.object.mode_set(mode="OBJECT")
     return me.uv_layers[layer_name]
 
@@ -573,7 +573,8 @@ for name in [n for n, k in MK.items() if k == "ms"]:
     log("megascans", name, rgba.shape[:2], "lift", g, "hue", hue)
 
 # ------------------------------------------------------------------ 4. lightmap UVs and atlases
-WEIGHT = {"Roof": 0.45, "Ceiling backing": 0.3, "Apron": 0.45, "Garden path": 0.5}
+WEIGHT = {"Roof": 0.45, "Ceiling backing": 0.3, "Apron": 0.45, "Apron border": 0.45, "Patio": 0.45,
+          "Patio border": 0.45, "Garden path": 0.5}
 
 
 def weight(o):
@@ -596,7 +597,7 @@ for o in MESHES:
     while len(me.uv_layers) > 1:
         me.uv_layers.remove(me.uv_layers[1])
     me.uv_layers[0].active_render = True
-    lay = smart_uv(o, "LightUV", margin=0.01)
+    lay = smart_uv(o, "LightUV", margin=0.01, aspect=False)   # the atlas is square, whatever the colour image's shape
     ua = max(uv_area(me, lay), 1e-9)
     k = math.sqrt(AREA[o.name] / ua) * weight(o)
     uv = np.zeros(len(me.loops) * 2); lay.data.foreach_get("uv", uv); lay.data.foreach_set("uv", uv * k)
