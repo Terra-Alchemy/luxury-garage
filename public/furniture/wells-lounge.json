@@ -1,0 +1,87 @@
+{
+ "nodes": [
+  "FURN_L1_CoffeeTable",
+  "FURN_L1_LivingRug",
+  "FURN_L1_Sofa",
+  "SOFT_L1_Sofa"
+ ],
+ "materials": [
+  "Table",
+  "Rug",
+  "Leather",
+  "Legs"
+ ],
+ "bytes": 104396,
+ "objects": {
+  "FURN_L1_Sofa": {
+   "tris": 3592,
+   "lo": [
+    -0.0,
+    -1.397,
+    0.0
+   ],
+   "hi": [
+    1.549,
+    1.397,
+    0.724
+   ],
+   "mats": [
+    "Leather",
+    "Legs"
+   ]
+  },
+  "SOFT_L1_Sofa": {
+   "tris": 37452,
+   "lo": [
+    0.09,
+    -1.321,
+    0.147
+   ],
+   "hi": [
+    1.582,
+    1.321,
+    0.849
+   ],
+   "mats": [
+    "Leather"
+   ]
+  },
+  "FURN_L1_LivingRug": {
+   "tris": 108,
+   "lo": [
+    1.041,
+    -0.879,
+    0.006
+   ],
+   "hi": [
+    2.809,
+    1.285,
+    0.019
+   ],
+   "mats": [
+    "Rug",
+    "Rug"
+   ]
+  },
+  "FURN_L1_CoffeeTable": {
+   "tris": 1716,
+   "lo": [
+    1.282,
+    -0.053,
+    0.019
+   ],
+   "hi": [
+    2.196,
+    0.861,
+    0.676
+   ],
+   "mats": [
+    "Table"
+   ]
+  }
+ },
+ "chaise_y": [
+  -1.397,
+  -0.46
+ ]
+}

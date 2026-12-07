@@ -1,6 +1,6 @@
 # Collector's Garage
 
-A white-clay 3D study of a four-car collector's garage with stacked storage lifts (Rotary Direct Lift Pro Park 9 Plus), eight cars, a walkthrough and a daylight study. Built with React, TypeScript, Vite and three.js.
+A white-clay 3D study of a four-car collector's garage with stacked storage lifts (Rotary Direct Lift Pro Park 9 Plus), five detailed Porsches, a lounge bay with a Wells leather sectional, a walkthrough and a daylight study. Built with React, TypeScript, Vite and three.js.
 
 ```
 npm install
