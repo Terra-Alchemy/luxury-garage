@@ -9,60 +9,28 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo+Narrow:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
-/* VOICE work: a drawing set, exact and quiet
-   IDEA a plotted ARCH E sheet on a drafting table, opened in a plan viewer
-   PICTURE the sheet itself, filling the window, pan and zoom to any detail
-   COLOUR white paper and black ink; the table is warm grey by day, graphite at night
-   TYPE Archivo Narrow, the narrow lettering of drawing sets
-   LAYOUT one slim toolbar over the sheet; on a phone the view buttons wrap under the title */
-:root{color-scheme:light dark;--bg:light-dark(#d9d6cf,#1d1e20);--bar:light-dark(#f7f6f2,#26282b);--ink:light-dark(#111,#ececec);--mute:light-dark(#5b5b5b,#a9a9a9);--line:light-dark(#bdb9b0,#3a3c40);--btn:light-dark(#fff,#303236);--on:light-dark(#111,#f2f2f2)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
+/* The sheet alone on a quiet ground, and one small pager floating below it, styled like the
+   site's model controls: paper, sage and deep green. */
+:root{--ground:#e9ebe3;--bar:#fbfbf5f2;--edge:#dfe4d5;--ink:#4f6a4a;--green:#234d3e;--hover:#eef1e5}
+*{box-sizing:border-box}
 html,body{height:100%;margin:0}
-body{background:var(--bg);color:var(--ink);font:15px/1.4 'Archivo Narrow','Arial Narrow',Arial,sans-serif;display:grid;grid-template-rows:auto 1fr;overflow:hidden}
-header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:8px max(16px,env(safe-area-inset-left,0px));background:var(--bar);border-bottom:1px solid var(--line)}
-h1{font-size:19px;font-weight:700;margin:0;letter-spacing:-.01em;white-space:nowrap}
-h1 span{font-weight:400;color:var(--mute)}
-nav{display:flex;flex-wrap:wrap;gap:6px 14px;margin-left:auto}
-button{font:inherit;font-size:14px;min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:6px;background:var(--btn);color:var(--ink);cursor:pointer}
-button:hover{border-color:var(--ink)}
-button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
-button[aria-pressed=true]{background:var(--on);color:var(--bar);border-color:var(--on)}
-.group{display:flex;flex-wrap:wrap;gap:6px}
-.zoom button{width:38px;padding:0;font-size:18px}
-.zoom button.both{width:auto;padding:0 12px;font-size:14px}
-.arrow{width:38px;padding:0;font-size:22px;line-height:1}
-.arrow:disabled{opacity:.35;cursor:default;border-color:var(--line)}
-.sheet.here:not([aria-pressed=true]){border-color:var(--ink);box-shadow:inset 0 -2px 0 var(--ink)}
-#vp{position:relative;overflow:hidden;touch-action:none;cursor:grab}
+body{background:var(--ground);overflow:hidden;font:12px/1 Inter,Arial,Helvetica,sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased}
+#vp{position:absolute;inset:0;overflow:hidden;touch-action:none;cursor:grab}
 #vp.drag{cursor:grabbing}
-#vp>svg{position:absolute;inset:0;width:100%;height:100%;display:block;filter:drop-shadow(0 2px 10px rgba(0,0,0,.25))}
-#hint{position:absolute;left:12px;bottom:10px;font-size:13px;color:var(--mute);background:var(--bar);padding:3px 8px;border-radius:4px;border:1px solid var(--line);pointer-events:none}
-@media(max-width:600px){h1{font-size:17px;white-space:normal}nav{margin-left:0}button{min-height:40px}#hint{display:none}}
+#vp>svg{position:absolute;inset:0;width:100%;height:100%;display:block;filter:drop-shadow(0 1px 6px #23402f26)}
+.bar{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);display:flex;align-items:center;gap:2px;padding:4px;background:var(--bar);border:1px solid var(--edge);border-radius:12px;box-shadow:0 8px 24px -14px #23402f66;backdrop-filter:blur(8px);white-space:nowrap}
+.bar button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;height:30px;min-width:30px;padding:0 8px;border-radius:8px;display:grid;place-items:center}
+.bar button:hover:not(:disabled){background:var(--hover);color:var(--green)}
+.bar button:disabled{opacity:.3;cursor:default}
+.bar button:focus-visible{outline:2px solid #5e8a63;outline-offset:1px}
+.bar svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#name{min-width:150px;gap:0;color:var(--green)}
+#name b{font-weight:600;letter-spacing:.06em;margin-right:8px}
+.sep{width:1px;height:18px;background:var(--edge);margin:0 4px}
 </style>
 </head>
 <body>
-<header>
-  <h1>Collector's Garage <span>A-101, A-201</span></h1>
-  <nav aria-label="Sheets and views">
-    <span class="group pager">
-      <button id="prev" class="arrow" aria-label="Previous sheet" title="Previous sheet (&larr;)">&lsaquo;</button>
-      <button data-go="a101" class="sheet">A-101 Floor plan</button>
-      <button data-go="a201" class="sheet">A-201 Elevations</button>
-      <button id="next" class="arrow" aria-label="Next sheet" title="Next sheet (&rarr;)">&rsaquo;</button>
-    </span>
-    <span class="group">
-      <button data-go="plan">Plan</button>
-      <button data-go="notes">Notes and schedules</button>
-      <button data-go="south">South</button>
-      <button data-go="north">North</button>
-      <button data-go="east">East</button>
-      <button data-go="west">West</button>
-    </span>
-    <span class="group zoom"><button data-go="set" class="both" title="Both sheets">Both</button><button id="zo" aria-label="Zoom out">&minus;</button><button id="zi" aria-label="Zoom in">+</button></span>
-  </nav>
-</header>
-<main id="vp">
+<main id="vp" aria-label="Drawing sheets">
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9800 3600" id="set">
 <g id="a1sheet">
 <defs><style>
@@ -1595,55 +1563,53 @@ button[aria-pressed=true]{background:var(--on);color:var(--bar);border-color:var
 </g>
 </g>
 </svg>
-<div id="hint">Scroll or drag to move &middot; Ctrl + scroll or pinch to zoom &middot; &larr; &rarr; next sheet</div>
 </main>
+<div class="bar" role="toolbar" aria-label="Sheets">
+  <button id="prev" aria-label="Previous sheet" title="Previous sheet (&larr;)"><svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg></button>
+  <button id="name" title="Fit to width (0)"><span><b>A-101</b>Floor plan</span></button>
+  <button id="next" aria-label="Next sheet" title="Next sheet (&rarr;)"><svg viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></svg></button>
+  <span class="sep" aria-hidden="true"></span>
+  <button id="zo" aria-label="Zoom out" title="Zoom out (&minus;)"><svg viewBox="0 0 16 16"><path d="M3.5 8h9"/></svg></button>
+  <button id="zi" aria-label="Zoom in" title="Zoom in (+)"><svg viewBox="0 0 16 16"><path d="M3.5 8h9M8 3.5v9"/></svg></button>
+</div>
 <script>
 {
   const vp = document.getElementById('vp');
   const svg = vp.querySelector('svg');
   svg.removeAttribute('width'); svg.removeAttribute('height');
   svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
-  const SW = 9800, SH = 3600, B = 5000;   // two 4800 x 3600 sheets side by side; A-201 starts at B
-  const SHEETS = ['a101', 'a201'];
-  const views = {set: [0, 0, SW, SH], a101: [0, 0, 4800, SH], plan: [60, 60, 4200, 2320], notes: [60, 2330, 4220, 1240],
-    a201: [B, 0, 4800, SH], south: [B + 60, 20, 4130, 1260], north: [B + 60, 1240, 4130, 1260],
-    east: [B + 60, 2480, 1620, 900], west: [B + 1690, 2480, 1620, 900]};
+  const SW = 9800, SH = 3600;   // two 4800 x 3600 sheets side by side, A-201 starting at x 5000
+  const SHEETS = [{no: 'A-101', name: 'Floor plan', r: [0, 0, 4800, SH]}, {no: 'A-201', name: 'Elevations', r: [5000, 0, 4800, SH]}];
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const prev = document.getElementById('prev'), next = document.getElementById('next');
+  const prev = document.getElementById('prev'), next = document.getElementById('next'), label = document.getElementById('name');
   let vb = {x: 0, y: 0, w: SW, h: SH};
-  let at = 'a101';   // the named view on screen, or null once panned or zoomed by hand
+  let at = 0;      // the sheet fitted on screen, or null once moved or zoomed by hand
+  let shown = -1;
   const box = () => vp.getBoundingClientRect();
-  // The sheet nearest the middle of the window, or -1 while both are in view.
-  const sheetIndex = () => vb.w > 7000 ? -1 : (vb.x + vb.w / 2 < (4800 + B) / 2 ? 0 : 1);
-  const mark = () => {
+  const sheetIndex = () => (vb.x + vb.w / 2 < 4900 ? 0 : 1);   // the sheet nearest the middle of the window
+  const apply = () => {
+    svg.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
     const i = sheetIndex();
-    SHEETS.forEach((s, k) => document.querySelector(`[data-go=${s}]`).classList.toggle('here', k === i));
+    if (i === shown) return;
+    shown = i;
+    label.firstChild.innerHTML = `<b>${SHEETS[i].no}</b>${SHEETS[i].name}`;
     prev.disabled = i === 0; next.disabled = i === SHEETS.length - 1;
   };
-  const apply = () => { svg.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`); mark(); };
-  // Scrolling stops at the sheets' edges, with a small margin; a view wider or taller than the set is centred on it.
+  // Moving stops at the sheets' edges, with a small margin; a view larger than the set is centred on it.
   const lim = (v, size, full, m = 40) => size >= full + 2 * m ? (full - size) / 2 : Math.min(Math.max(v, -m), full + m - size);
   const clamp = () => { vb.x = lim(vb.x, vb.w, SW); vb.y = lim(vb.y, vb.h, SH); };
-  // Fit a region whole in the window, keeping the window's aspect.
-  const fitTo = r => {
-    const b = box(), a = b.width / Math.max(b.height, 1);
-    let [x, y, w, h] = r;
-    if (w / h > a) { const nh = w / a; y -= (nh - h) / 2; h = nh; } else { const nw = h * a; x -= (nw - w) / 2; w = nw; }
-    return {x, y, w, h};
+  // A sheet fills the window's width, top edge first; a window taller than the sheet shows it whole.
+  const fit = i => {
+    const [x, y, w, h] = SHEETS[i].r, b = box(), a = b.width / Math.max(b.height, 1), m = 40;
+    const W = w + 2 * m, H = W / a;
+    if (H < h + 2 * m) return {x: x - m, y: y - m, w: W, h: H};
+    const h2 = h + 2 * m, w2 = h2 * a;
+    return {x: x + w / 2 - w2 / 2, y: y - m, w: w2, h: h2};
   };
-  // A sheet fills the window's width, top edge first; scroll down for the rest. A window
-  // taller than the sheet shows it whole.
-  const fitWidth = r => {
-    const b = box(), a = b.width / Math.max(b.height, 1), m = 40;
-    const w = r[2] + 2 * m, h = w / a;
-    return h >= r[3] + 2 * m ? fitTo(r) : {x: r[0] - m, y: r[1] - m, w, h};
-  };
-  const target = name => (SHEETS.includes(name) ? fitWidth : fitTo)(views[name]);
   let anim = 0;
-  const go = (name) => {
-    const to = target(name);
-    at = name;
-    for (const b of document.querySelectorAll('[data-go]')) b.setAttribute('aria-pressed', String(b.dataset.go === name));
+  const go = i => {
+    const to = fit(i);
+    at = i;
     cancelAnimationFrame(anim);
     if (still) { vb = to; apply(); return; }
     const from = {...vb}, t0 = performance.now();
@@ -1655,31 +1621,27 @@ button[aria-pressed=true]{background:var(--on);color:var(--bar);border-color:var
     };
     anim = requestAnimationFrame(step);
   };
-  const page = d => {
-    const i = sheetIndex();
-    const j = i < 0 ? (d > 0 ? 0 : SHEETS.length - 1) : Math.min(Math.max(i + d, 0), SHEETS.length - 1);
-    if (j !== i || at !== SHEETS[j]) go(SHEETS[j]);
-  };
-  const unpress = () => { at = null; cancelAnimationFrame(anim); for (const b of document.querySelectorAll('[data-go]')) b.setAttribute('aria-pressed', 'false'); };
+  const page = d => go(Math.min(Math.max(sheetIndex() + d, 0), SHEETS.length - 1));
+  const manual = () => { at = null; cancelAnimationFrame(anim); };
   // Zoom by factor k about a client point.
   const zoomAt = (k, cx, cy) => {
     const b = box();
     const px = vb.x + (cx - b.left) / b.width * vb.w, py = vb.y + (cy - b.top) / b.height * vb.h;
-    const w = Math.min(Math.max(vb.w * k, 120), SW * 3);
+    const w = Math.min(Math.max(vb.w * k, 120), SW * 1.2);
     const f = w / vb.w;
     vb = {x: px - (px - vb.x) * f, y: py - (py - vb.y) * f, w, h: vb.h * f};
-    unpress(); clamp(); apply();
+    manual(); clamp(); apply();
   };
   // Move by a distance in screen pixels.
   const panBy = (dx, dy) => {
     const b = box();
     vb.x += dx / b.width * vb.w; vb.y += dy / b.height * vb.h;
-    unpress(); clamp(); apply();
+    manual(); clamp(); apply();
   };
-  for (const b of document.querySelectorAll('[data-go]')) b.addEventListener('click', () => go(b.dataset.go));
+  const mid = () => { const b = box(); return [b.left + b.width / 2, b.top + b.height / 2]; };
   prev.addEventListener('click', () => page(-1));
   next.addEventListener('click', () => page(1));
-  const mid = () => { const b = box(); return [b.left + b.width / 2, b.top + b.height / 2]; };
+  label.addEventListener('click', () => go(sheetIndex()));
   document.getElementById('zi').addEventListener('click', () => zoomAt(0.66, ...mid()));
   document.getElementById('zo').addEventListener('click', () => zoomAt(1.5, ...mid()));
   // The wheel scrolls (shift for sideways); ctrl + wheel, which is also a trackpad pinch, zooms.
@@ -1709,33 +1671,28 @@ button[aria-pressed=true]{background:var(--on);color:var(--bar);border-color:var
   const up = e => { pts.delete(e.pointerId); last = null; if (!pts.size) vp.classList.remove('drag'); };
   vp.addEventListener('pointerup', up);
   vp.addEventListener('pointercancel', up);
+  vp.addEventListener('dblclick', e => zoomAt(0.5, e.clientX, e.clientY));
   addEventListener('keydown', e => {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.target.closest('button') && (e.key === 'Enter' || e.key === ' ')) return;
-    const h = box().height;
-    if (e.key === 'ArrowRight') { e.preventDefault(); page(1); }
-    else if (e.key === 'ArrowLeft') { e.preventDefault(); page(-1); }
-    else if (e.key === 'ArrowDown') { e.preventDefault(); panBy(0, h * 0.2); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); panBy(0, -h * 0.2); }
-    else if (e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); panBy(0, h * 0.85); }
-    else if (e.key === 'PageUp') { e.preventDefault(); panBy(0, -h * 0.85); }
-    else if (e.key === 'Home') { e.preventDefault(); go(SHEETS[0]); }
-    else if (e.key === 'End') { e.preventDefault(); go(SHEETS[SHEETS.length - 1]); }
-    else if (e.key === '+' || e.key === '=') zoomAt(0.66, ...mid());
-    else if (e.key === '-') zoomAt(1.5, ...mid());
-    else if (e.key === '0') go(SHEETS[Math.max(sheetIndex(), 0)]);
+    const h = box().height, keys = {
+      ArrowRight: () => page(1), ArrowLeft: () => page(-1),
+      ArrowDown: () => panBy(0, h * 0.2), ArrowUp: () => panBy(0, -h * 0.2),
+      PageDown: () => panBy(0, h * 0.85), ' ': () => panBy(0, h * 0.85), PageUp: () => panBy(0, -h * 0.85),
+      Home: () => go(0), End: () => go(SHEETS.length - 1),
+      '+': () => zoomAt(0.66, ...mid()), '=': () => zoomAt(0.66, ...mid()), '-': () => zoomAt(1.5, ...mid()), '0': () => go(sheetIndex()),
+    };
+    if (keys[e.key]) { e.preventDefault(); keys[e.key](); }
   });
-  // A hidden frame (the site's other tab) measures 0 x 0: keep the view as it is until it shows again.
-  // A named view is fitted again to the new window; a hand-set one keeps its centre and scale.
-  const ro = new ResizeObserver(() => {
+  // A hidden frame (the site's other tab) measures 0 x 0: keep the view until it shows again.
+  // A fitted sheet is fitted again to the new window; a hand-set view keeps its centre and scale.
+  new ResizeObserver(() => {
     const r = box(); if (!r.width || !r.height) return;
-    if (at) { cancelAnimationFrame(anim); vb = target(at); apply(); return; }
-    const c = {x: vb.x + vb.w / 2, y: vb.y + vb.h / 2}; const f = fitTo([vb.x, vb.y, vb.w, vb.h]);
-    vb = {...f, x: c.x - f.w / 2, y: c.y - f.h / 2}; apply();
-  });
-  ro.observe(vp);
-  vb = target('a101'); apply();
-  for (const b of document.querySelectorAll('[data-go]')) b.setAttribute('aria-pressed', String(b.dataset.go === 'a101'));
+    if (at !== null) { cancelAnimationFrame(anim); vb = fit(at); apply(); return; }
+    const cx = vb.x + vb.w / 2, cy = vb.y + vb.h / 2, w = vb.w, h = w * r.height / r.width;
+    vb = {x: cx - w / 2, y: cy - h / 2, w, h}; clamp(); apply();
+  }).observe(vp);
+  vb = fit(0); apply();
 }
 </script>
 </body>
