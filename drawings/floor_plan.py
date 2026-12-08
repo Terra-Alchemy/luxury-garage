@@ -11,7 +11,7 @@ blender/aframe_study.py (variant W, tilt doors, slat ceiling):
     python drawings/floor_plan.py
 
 Writes drawings/A-101-floor-plan.svg and drawings/A-201-elevations.svg (ARCH E, 48" x 36",
-1 unit = 0.01") and public/drawings/index.html (both sheets in a pan-and-zoom viewer, the site's Presentation tab).
+1 unit = 0.01") and public/drawings/index.html (both sheets in a pan-and-zoom viewer, the site's Sheets tab).
 """
 import json
 import math
@@ -1598,7 +1598,7 @@ def main():
             + f'\n<g transform="translate({SW + GAPX} 0)">\n' + '\n'.join(a2.p) + '\n</g>\n</svg>')
     with open(os.path.join(HERE, 'viewer.html'), encoding='utf-8') as fh:
         page = fh.read()
-    out = os.path.join(ROOT, 'public', 'drawings')       # the site's Presentation tab shows this page
+    out = os.path.join(ROOT, 'public', 'drawings')       # the site's Sheets tab shows this page
     os.makedirs(out, exist_ok=True)
     with open(os.path.join(out, 'index.html'), 'w', encoding='utf-8') as fh:
         fh.write(page.replace('<!--SHEET-->', both))
