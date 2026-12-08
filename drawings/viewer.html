@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Collector's Garage drawings A-101 and A-201</title>
+<meta name="claude:search" content="A two-sheet architectural drawing set for a five-bay collector's car garage with nine parking spaces. A-101: a dimensioned floor plan at 3/8 inch scale of an A-frame garage with a glass gable and porch, steel frame columns with wood-framed walls, four-post storage lifts, tilt glass doors on hydraulic rams, parked Porsches, a kitchen, library and lounge with an olive tree, a herringbone brick patio and apron and a desert garden, batt and rigid insulation drawn in the walls, with general notes, keynotes, door, window, wall type, parking and vehicle schedules. A-201: south and north elevations at 3/8 inch scale and east and west gable elevations at 1/4 inch scale. Black linework on white ARCH E sheets that you pan and zoom like a CAD viewer. Also called construction drawings, blueprints or a plan set.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Narrow:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a drawing set, exact and quiet
+   IDEA a plotted ARCH E sheet on a drafting table, opened in a plan viewer
+   PICTURE the sheet itself, filling the window, pan and zoom to any detail
+   COLOUR white paper and black ink; the table is warm grey by day, graphite at night
+   TYPE Archivo Narrow, the narrow lettering of drawing sets
+   LAYOUT one slim toolbar over the sheet; on a phone the view buttons wrap under the title */
+:root{color-scheme:light dark;--bg:light-dark(#d9d6cf,#1d1e20);--bar:light-dark(#f7f6f2,#26282b);--ink:light-dark(#111,#ececec);--mute:light-dark(#5b5b5b,#a9a9a9);--line:light-dark(#bdb9b0,#3a3c40);--btn:light-dark(#fff,#303236);--on:light-dark(#111,#f2f2f2)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.4 'Archivo Narrow','Arial Narrow',Arial,sans-serif;display:grid;grid-template-rows:auto 1fr;overflow:hidden}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:8px max(16px,env(safe-area-inset-left,0px));background:var(--bar);border-bottom:1px solid var(--line)}
+h1{font-size:19px;font-weight:700;margin:0;letter-spacing:-.01em;white-space:nowrap}
+h1 span{font-weight:400;color:var(--mute)}
+nav{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
+button{font:inherit;font-size:14px;min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:6px;background:var(--btn);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--ink)}
+button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+button[aria-pressed=true]{background:var(--on);color:var(--bar);border-color:var(--on)}
+.zoom{display:flex;gap:6px}
+.zoom button{width:38px;padding:0;font-size:18px}
+#vp{position:relative;overflow:hidden;touch-action:none;cursor:grab}
+#vp.drag{cursor:grabbing}
+#vp>svg{position:absolute;inset:0;width:100%;height:100%;display:block;filter:drop-shadow(0 2px 10px rgba(0,0,0,.25))}
+#hint{position:absolute;left:12px;bottom:10px;font-size:13px;color:var(--mute);background:var(--bar);padding:3px 8px;border-radius:4px;border:1px solid var(--line);pointer-events:none}
+@media(max-width:600px){h1{font-size:17px;white-space:normal}nav{margin-left:0}button{min-height:40px}#hint{display:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Collector's Garage <span>A-101, A-201</span></h1>
+  <nav aria-label="Views">
+    <button data-go="set" aria-pressed="true">Both sheets</button>
+    <button data-go="a101">A-101</button>
+    <button data-go="plan">Floor plan</button>
+    <button data-go="notes">Notes and schedules</button>
+    <button data-go="a201">A-201</button>
+    <button data-go="south">South</button>
+    <button data-go="north">North</button>
+    <button data-go="east">East</button>
+    <button data-go="west">West</button>
+    <span class="zoom"><button id="zo" aria-label="Zoom out">&minus;</button><button id="zi" aria-label="Zoom in">+</button></span>
+  </nav>
+</header>
+<main id="vp">
+<!--SHEET-->
+<div id="hint">Drag to pan, scroll or pinch to zoom</div>
+</main>
+<script>
+{
+  const vp = document.getElementById('vp');
+  const svg = vp.querySelector('svg');
+  svg.removeAttribute('width'); svg.removeAttribute('height');
+  svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+  const SW = 9800, SH = 3600, B = 5000;   // two 4800 x 3600 sheets side by side; A-201 starts at B
+  const views = {set: [0, 0, SW, SH], a101: [0, 0, 4800, SH], plan: [60, 60, 4200, 2320], notes: [60, 2330, 4220, 1240],
+    a201: [B, 0, 4800, SH], south: [B + 60, 20, 4130, 1260], north: [B + 60, 1240, 4130, 1260],
+    east: [B + 60, 2480, 1620, 900], west: [B + 1690, 2480, 1620, 900]};
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let vb = {x: 0, y: 0, w: SW, h: SH};
+  const apply = () => svg.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
+  const box = () => vp.getBoundingClientRect();
+  // Fit a sheet region to the window, keeping the window's aspect.
+  const fitTo = r => {
+    const b = box(), a = b.width / Math.max(b.height, 1);
+    let [x, y, w, h] = r;
+    if (w / h > a) { const nh = w / a; y -= (nh - h) / 2; h = nh; } else { const nw = h * a; x -= (nw - w) / 2; w = nw; }
+    return {x, y, w, h};
+  };
+  let anim = 0;
+  const go = (name) => {
+    const to = fitTo(views[name]);
+    for (const b of document.querySelectorAll('[data-go]')) b.setAttribute('aria-pressed', String(b.dataset.go === name));
+    cancelAnimationFrame(anim);
+    if (still) { vb = to; apply(); return; }
+    const from = {...vb}, t0 = performance.now();
+    const step = t => {
+      const k = Math.min(1, (t - t0) / 320), e = 1 - (1 - k) ** 3;
+      vb = {x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e, w: from.w + (to.w - from.w) * e, h: from.h + (to.h - from.h) * e};
+      apply();
+      if (k < 1) anim = requestAnimationFrame(step);
+    };
+    anim = requestAnimationFrame(step);
+  };
+  const unpress = () => { for (const b of document.querySelectorAll('[data-go]')) b.setAttribute('aria-pressed', 'false'); };
+  // Zoom by factor k about a client point.
+  const zoomAt = (k, cx, cy) => {
+    const b = box();
+    const px = vb.x + (cx - b.left) / b.width * vb.w, py = vb.y + (cy - b.top) / b.height * vb.h;
+    const w = Math.min(Math.max(vb.w * k, 120), SW * 3);
+    const f = w / vb.w;
+    vb = {x: px - (px - vb.x) * f, y: py - (py - vb.y) * f, w, h: vb.h * f};
+    apply(); unpress();
+  };
+  for (const b of document.querySelectorAll('[data-go]')) b.addEventListener('click', () => go(b.dataset.go));
+  const mid = () => { const b = box(); return [b.left + b.width / 2, b.top + b.height / 2]; };
+  document.getElementById('zi').addEventListener('click', () => zoomAt(0.66, ...mid()));
+  document.getElementById('zo').addEventListener('click', () => zoomAt(1.5, ...mid()));
+  vp.addEventListener('wheel', e => { e.preventDefault(); zoomAt(Math.exp(e.deltaY * (e.deltaMode ? 0.05 : 0.0015)), e.clientX, e.clientY); }, {passive: false});
+  const pts = new Map();
+  let last = null;
+  vp.addEventListener('pointerdown', e => { vp.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); vp.classList.add('drag'); last = null; });
+  vp.addEventListener('pointermove', e => {
+    if (!pts.has(e.pointerId)) return;
+    const prev = pts.get(e.pointerId);
+    pts.set(e.pointerId, [e.clientX, e.clientY]);
+    const b = box();
+    if (pts.size === 1) {
+      vb.x -= (e.clientX - prev[0]) / b.width * vb.w;
+      vb.y -= (e.clientY - prev[1]) / b.height * vb.h;
+      apply(); unpress();
+    } else if (pts.size === 2) {
+      const [p, q] = [...pts.values()];
+      const d = Math.hypot(p[0] - q[0], p[1] - q[1]);
+      if (last) zoomAt(last / d, (p[0] + q[0]) / 2, (p[1] + q[1]) / 2);
+      last = d;
+    }
+  });
+  const up = e => { pts.delete(e.pointerId); last = null; if (!pts.size) vp.classList.remove('drag'); };
+  vp.addEventListener('pointerup', up);
+  vp.addEventListener('pointercancel', up);
+  addEventListener('keydown', e => {
+    if (e.target.closest('button') && (e.key === 'Enter' || e.key === ' ')) return;
+    if (e.key === '+' || e.key === '=') zoomAt(0.66, ...mid());
+    else if (e.key === '-') zoomAt(1.5, ...mid());
+    else if (e.key === '0') go('set');
+  });
+  // A hidden frame (the site's other tab) measures 0 x 0: keep the view as it is until it shows again.
+  const ro = new ResizeObserver(() => { const r = box(); if (!r.width || !r.height) return; const c = {x: vb.x + vb.w / 2, y: vb.y + vb.h / 2}; const f = fitTo([vb.x, vb.y, vb.w, vb.h]); vb = {...f, x: c.x - f.w / 2, y: c.y - f.h / 2}; apply(); });
+  ro.observe(vp);
+  vb = fitTo(views.set); apply();
+}
+</script>
+</body>
+</html>

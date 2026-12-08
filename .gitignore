@@ -11,3 +11,7 @@ __pycache__/
 !.dev.vars.example
 .env*
 !.env.example
+
+# drawings: the Blender cut data and the per-sheet SVGs are rebuilt by drawings/*.py
+drawings/cut/
+drawings/*.svg
