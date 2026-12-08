@@ -31,6 +31,7 @@ a{color:inherit}
 .panes{position:relative;min-height:0}
 .pane{position:absolute;inset:0;overflow:hidden}
 .pane.scroll{overflow:auto}
+.sheets{display:block;width:100%;height:100%;border:0;background:#d9d6cf}
 .pane-loading{display:grid;place-items:center;height:100%;color:var(--label);font-size:12px;letter-spacing:1px}
 @media(max-width:900px){
   .site-header{grid-template-columns:1fr auto}.meta{display:none}
