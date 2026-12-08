@@ -90,11 +90,9 @@ button[aria-pressed=true]{background:var(--on);color:var(--bar);border-color:var
     prev.disabled = i === 0; next.disabled = i === SHEETS.length - 1;
   };
   const apply = () => { svg.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`); mark(); };
-  // Keep some of the drawing on screen whatever the pan.
-  const clamp = () => {
-    const cx = Math.min(Math.max(vb.x + vb.w / 2, 0), SW), cy = Math.min(Math.max(vb.y + vb.h / 2, 0), SH);
-    vb.x = cx - vb.w / 2; vb.y = cy - vb.h / 2;
-  };
+  // Scrolling stops at the sheets' edges, with a small margin; a view wider or taller than the set is centred on it.
+  const lim = (v, size, full, m = 40) => size >= full + 2 * m ? (full - size) / 2 : Math.min(Math.max(v, -m), full + m - size);
+  const clamp = () => { vb.x = lim(vb.x, vb.w, SW); vb.y = lim(vb.y, vb.h, SH); };
   // Fit a region whole in the window, keeping the window's aspect.
   const fitTo = r => {
     const b = box(), a = b.width / Math.max(b.height, 1);
