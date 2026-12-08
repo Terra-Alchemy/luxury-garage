@@ -22,11 +22,11 @@ export default function App() {
     <header className="site-header">
       <div className="brand"><span className="kicker">A-frame garage · Concept</span><strong>Collector's Garage</strong></div>
       <nav className="tabs" aria-label="Sections">
-        <a href="#model" className={tab === 'model' ? 'active' : undefined} aria-current={tab === 'model' ? 'page' : undefined}>
+        <a href="#model" title="3D model" className={tab === 'model' ? 'active' : undefined} aria-current={tab === 'model' ? 'page' : undefined}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M12 3 21 8v8l-9 5-9-5V8z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg>
           <span>Model</span>
         </a>
-        <a href="#presentation" className={tab === 'presentation' ? 'active' : undefined} aria-current={tab === 'presentation' ? 'page' : undefined}>
+        <a href="#presentation" title="Presentation sheets" className={tab === 'presentation' ? 'active' : undefined} aria-current={tab === 'presentation' ? 'page' : undefined}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 9h18M9 9v11"/></svg>
           <span>Presentation</span>
         </a>

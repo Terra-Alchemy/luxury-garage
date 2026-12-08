@@ -136,7 +136,8 @@ button[aria-pressed=true]{background:var(--on);color:var(--bar);border-color:var
     else if (e.key === '-') zoomAt(1.5, ...mid());
     else if (e.key === '0') go('set');
   });
-  const ro = new ResizeObserver(() => { const c = {x: vb.x + vb.w / 2, y: vb.y + vb.h / 2}; const f = fitTo([vb.x, vb.y, vb.w, vb.h]); vb = {...f, x: c.x - f.w / 2, y: c.y - f.h / 2}; apply(); });
+  // A hidden frame (the site's other tab) measures 0 x 0: keep the view as it is until it shows again.
+  const ro = new ResizeObserver(() => { const r = box(); if (!r.width || !r.height) return; const c = {x: vb.x + vb.w / 2, y: vb.y + vb.h / 2}; const f = fitTo([vb.x, vb.y, vb.w, vb.h]); vb = {...f, x: c.x - f.w / 2, y: c.y - f.h / 2}; apply(); });
   ro.observe(vp);
   vb = fitTo(views.set); apply();
 }
