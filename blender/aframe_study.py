@@ -4188,11 +4188,8 @@ SB["chrome"].cyl((tx - 0.012, YT, 1.1275), 0.02, 0.014, "y", 14)
 peg(bx + 2.2, 1.21)
 SB["tool_y"].box(bx + 2.16, bx + 2.24, YT - 0.02, YT + 0.01, 1.13, 1.205)
 
-# F. East wall: the electrical panel and the mini-split head here; the wheel wall, wall chargers and the
-#    detailing corner are built further down (east_wall), once the cars are in to lend their wheels.
-XR = X_E
-SB["graphite"].box(XR - 0.12, XR, 8.4, 9.0, 1.2, 2.1)                                # panel
-SB["towel"].box(XR - 0.25, XR, 4.0, 5.05, 3.2, 3.5)                                  # mini-split head
+# F. East wall: built further down (east_wall), once the cars are in to lend their wheels. The electrical panel
+#    is in its corner tall; the room is conditioned by a ducted unit, so no head on the wall.
 
 # G. EV chargers on the door piers, beside the frame columns, one per car bay, at the door wall.
 for xb in BAY_LINES[1:5]:
@@ -4908,25 +4905,37 @@ _mb = potted("MacBook Pro", _mbc, macbook_glb(_mbc, math.radians(100)) or macboo
 _cs = potted("Coffee cup and saucer", (_TX + 0.27, _TY - 0.3, _TZ), cup_and_saucer((_TX + 0.27, _TY - 0.3, _TZ), math.radians(-30)))
 
 
-# ------------------------------------------------------------------ east wall: wheels, chargers, detailing
-# Along the east wall beside bay 4, door to back: a wheel wall of spare sets, the cars' own wheels (GT3
-# centre-locks above, the Turbo's Fuchs below), two tiers of four on a black cantilever rack lit from its cap;
-# two wall chargers (glass-faced connectors, cables coiled on hooks); then a small detailing corner: a base
-# run with a stainless top and a utility sink, black slatwall with bottles, towels and the battery tenders,
-# the air and water hose reels above, buckets at its foot. The electrical panel and mini-split stay as built.
-EW = {k: MB() for k in ("steel", "carcass", "walnut", "stainless", "led", "chglass", "chshell", "chled", "cable",
-                        "hose", "air", "bot_r", "bot_b", "bot_w", "bot_k", "towel", "bucket_r", "bucket_k", "brass")}
+# ------------------------------------------------------------------ east wall: detailing, chargers, wheels and tyres
+# The east gable either side of its slot window (y 4.88 to 5.48), everything under the casework's 10'-0" line,
+# which is also the window's transom. North of the window the back wall's casework turns the corner: a sage end
+# cap at the jamb carries the two wall chargers on a fixed panel; then a detailing run, sage lowers (drawers |
+# a pair of doors under the sink | drawers) under the butcher-block top, with open salmon cubes above, four by
+# three, stocked with the detailing kit; a sage tall in the corner holds the electrical panel. South of the
+# window, no cabinets: a black steel rack of five equal bays, floor to the 10'-0" line, 26" deep. In four bays,
+# spare tyres stand three to a bay, tread out, on twin rails; the 930's and the GT3's wheels hang face out above
+# on cantilever arms, a tier each; tyre totes stacked on the top shelf. The fifth bay, at the window, is for air:
+# the compressor on the floor, the air and water hose reels on the wall above it.
+EW = {k: MB() for k in ("steel", "led", "chglass", "chshell", "chled", "cable", "tyre", "tote", "label", "air",
+                        "hose", "bot_r", "bot_b", "bot_w", "bot_k", "towel_g", "towel_b", "towel_y", "kraft",
+                        "bucket_r", "bucket_k", "polisher", "pad_o", "pad_y", "pad_k", "stainless", "graphite", "red")}
 MAT.update(stainless=principled("Stainless steel", (0.55, 0.55, 0.56), 0.28, 1.0),
            chglass=principled("Charger glass", (0.012, 0.012, 0.014), 0.06),
            chshell=principled("Charger shell", (0.80, 0.80, 0.80), 0.3, 0.6),
            chled=emit_mat("Charger status light", (0.2, 1.0, 0.45), 6.0),
            cable=principled("Charge cable", (0.03, 0.03, 0.032), 0.55),
-           air=principled("Air hose", (0.75, 0.55, 0.06), 0.5),
+           tote=principled("Tyre tote", (0.035, 0.036, 0.04), 0.9),
+           label=principled("Tag white", (0.8, 0.8, 0.78), 0.6),
+           air=principled("Air hose", (0.75, 0.55, 0.06), 0.5), hose=principled("Water hose", (0.05, 0.12, 0.3), 0.5),
            bot_r=principled("Bottle red", (0.45, 0.04, 0.03), 0.25), bot_b=principled("Bottle blue", (0.04, 0.12, 0.42), 0.25),
            bot_w=principled("Bottle white", (0.82, 0.82, 0.8), 0.3), bot_k=principled("Bottle black", (0.02, 0.02, 0.02), 0.3),
+           towel_g=principled("Microfibre grey", (0.25, 0.26, 0.27), 0.95), towel_b=principled("Microfibre blue", (0.08, 0.2, 0.45), 0.95),
+           towel_y=principled("Microfibre yellow", (0.75, 0.55, 0.08), 0.95),
            bucket_r=principled("Bucket red", (0.42, 0.03, 0.02), 0.45), bucket_k=principled("Bucket black", (0.025, 0.025, 0.025), 0.45),
-           brass=principled("Tap brass", (0.55, 0.42, 0.2), 0.25, 1.0))
+           polisher=principled("Polisher orange", (0.75, 0.22, 0.02), 0.4),
+           pad_o=principled("Pad orange", (0.8, 0.3, 0.05), 0.9), pad_y=principled("Pad yellow", (0.8, 0.65, 0.1), 0.9),
+           pad_k=principled("Pad black", (0.03, 0.03, 0.03), 0.9), red=principled("Compressor red", (0.5, 0.04, 0.03), 0.4))
 XW = X_E                                              # the wall face
+WJ0, WJ1 = 4.88, 5.48                                 # the slot window's jambs
 
 
 def car_wheel(cid, corner):
@@ -5007,96 +5016,231 @@ def car_wheel(cid, corner):
     return me, r
 
 
+def tyre(mb, c, r=0.32, w=0.245, seg=40):
+    """A tyre, axle along y: a revolved section, rounded shoulders, three tread grooves, the bead at 0.66 r."""
+    h = w / 2; ri = 0.66 * r
+    prof = [(ri, -h + 0.01), (ri + 0.02, -h), (r - 0.05, -h - 0.004), (r - 0.012, -h + 0.008), (r, -h + 0.03)]
+    for g in (-0.06, 0.0, 0.06):                                          # grooves across the tread
+        prof += [(r, g - 0.012), (r - 0.009, g - 0.009), (r - 0.009, g + 0.009), (r, g + 0.012)]
+    prof += [(r, h - 0.03), (r - 0.012, h - 0.008), (r - 0.05, h + 0.004), (ri + 0.02, h), (ri, h - 0.01)]
+    n = len(prof); V = []
+    for k in range(seg):
+        a = 2 * math.pi * k / seg
+        V += [(c[0] + rr * math.cos(a), c[1] + t, c[2] + rr * math.sin(a)) for rr, t in prof]
+    F = [(k * n + i, k * n + (i + 1) % n, ((k + 1) % seg) * n + (i + 1) % n, ((k + 1) % seg) * n + i)
+         for k in range(seg) for i in range(n)]
+    mb.solid(V, F)
+
+
+def charger(xf, yc, z):
+    """Wall connector on a face at x = xf: glass front, status light; cable down to a hook, three loops, the handle holstered."""
+    f = lambda u, v, w: (xf - w, yc + u, z + v)
+    rrect(EW["chshell"], -0.08, 0.08, 0.0, 0.39, 0.0, 0.12, 0.05, f, 6)
+    rrect(EW["chglass"], -0.077, 0.077, 0.003, 0.387, 0.12, 0.14, 0.048, f, 6)
+    EW["chled"].box(xf - 0.1405, xf - 0.139, yc - 0.035, yc + 0.035, z + 0.33, z + 0.338)
+    EW["cable"].tube((xf - 0.06, yc, z), (xf - 0.06, yc, z - 0.14), 0.011, 10)
+    EW["graphite"].box(xf - 0.09, xf, yc - 0.03, yc + 0.03, z - 0.2, z - 0.17)       # hook
+    for k in range(3):
+        rr, dx = 0.15 - 0.012 * k, 0.03 + 0.022 * k
+        pts = [(xf - dx, yc + rr * math.sin(2 * math.pi * t / 24), z - 0.18 - rr + rr * math.cos(2 * math.pi * t / 24)) for t in range(25)]
+        for p0, p1 in zip(pts, pts[1:]):
+            EW["cable"].tube(p0, p1, 0.011, 8)
+
+
+def spray(m, y, x, z, h=0.24, r=0.034):
+    EW[m].cyl((x, y, z + h / 2), r, h, "z", 16)
+    EW["bot_k"].cyl((x, y, z + h + 0.02), r * 0.45, 0.04, "z", 10)
+    EW["bot_k"].box(x - 0.055, x + 0.012, y - 0.012, y + 0.012, z + h + 0.03, z + h + 0.06)   # trigger head, nozzle to the room
+    EW["bot_k"].box(x - 0.03, x - 0.018, y - 0.008, y + 0.008, z + h - 0.02, z + h + 0.03)
+
+
 def east_wall():
-    # -- wheel wall: y 0.75 to 3.95, two tiers of four, each wheel on a pair of round cantilever arms
-    y0, y1, ARM, DPT = 0.75, 3.95, 0.17, 0.46
-    slots = [y0 + 0.4 + i * 0.8 for i in range(4)]
-    for y in (y0, (y0 + y1) / 2, y1):                                                   # uprights
-        EW["steel"].box(XW - 0.06, XW, y - 0.03, y + 0.03, 0.0, 1.86)
-    EW["steel"].box(XW - DPT - 0.02, XW, y0 - 0.03, y1 + 0.03, 1.82, 1.86)              # cap shelf
-    EW["led"].box(XW - DPT + 0.03, XW - DPT + 0.06, y0 + 0.02, y1 - 0.02, 1.815, 1.82)  # its LED, washing down
-    sets = [("930-turbo", ("FL", "RL", "FL", "RL"), 0.10), ("gt3-992", ("FL", "RL", "FL", "RL"), 0.96)]
-    made = 0
-    for cid, corners, zb in sets:
-        for y, cn in zip(slots, corners):
-            for s_ in (-1, 1):                                                          # the arm pair
-                EW["steel"].tube((XW - 0.04, y + s_ * ARM, zb), (XW - DPT, y + s_ * ARM, zb), 0.014, 10)
-                EW["steel"].box(XW - DPT - 0.012, XW - DPT, y + s_ * ARM - 0.016, y + s_ * ARM + 0.016, zb, zb + 0.05)
-            got = None if ARGS.blocks else car_wheel(cid, cn)
+    global SB, DB
+    keep_sb, keep_db = SB, DB
+    SB = {k: MB() for k in ("carcass", "front", "salmon", "butcher", "graphite", "led", "stainless")}
+    DB = XW                                        # the casework helpers work along a run: here x is y, y is x
+    TOP = TALL
+    # -- north of the window: end cap | detailing run | corner tall
+    E0, E1 = WJ1, WJ1 + 0.75                       # end cap at the jamb
+    R0, R1 = E1, 8.84                              # the run
+    C0, C1 = R1, 9.493                             # corner tall, to the face of the back wall's tall
+    yf, zb = carcass(E0, E1, 0, TOP, CS_D, True)   # end cap: a fixed sage panel, no pull (the chargers hang on it)
+    SB["front"].box(E0, E0 + EP, yf, DB, 0, TOP)                                 # finished end in the window reveal
+    SB["front"].box(E0 + EP + G3, E1 - G3, yf, yf + FT_, zb + G3, TOP - G3)
+    yf, zb = carcass(C0, C1, 0, TOP, CS_D, True)
+    fronts_doors(C0, C1, zb, TOP, yf, 1, "side")                                 # the electrical panel is in here
+    yf, zb = carcass(R0, R1, 0, CTR - TOP_T, CS_D, True)
+    col = (R1 - R0) / 4
+    a, b = R0 + col, R1 - col
+    fronts_drawers(R0, a, zb, CTR - TOP_T, yf, [0.16, 0.2, CTR - TOP_T - TOE - 0.36])
+    fronts_doors(a, b, zb, CTR - TOP_T, yf, 2, "top")                            # the sink base
+    fronts_drawers(b, R1, zb, CTR - TOP_T, yf, [0.16, 0.2, CTR - TOP_T - TOE - 0.36])
+    worktop(R0, R1)
+    sy = (R0 + R1) / 2                                                           # the sink, under-mounted, and its tap
+    SB["stainless"].box(sy - 0.3, sy + 0.3, DB - 0.52, DB - 0.1, CTR - 0.002, CTR + 0.0015)
+    SB["carcass"].box(sy - 0.28, sy + 0.28, DB - 0.5, DB - 0.12, CTR - 0.004, CTR + 0.002)
+    # open salmon cubes, four by three, 3/4" stock, a back; LED under
+    T_ = 0.019
+    SB["salmon"].box(R0, R1, DB - UP_D, DB, UP_Z, UP_Z + T_)
+    SB["salmon"].box(R0, R1, DB - UP_D, DB, TOP - T_, TOP)
+    SB["salmon"].box(R0, R1, DB - T_, DB, UP_Z, TOP)
+    rows = [UP_Z + T_ + k * (TOP - UP_Z - 2 * T_) / 3 for k in range(4)]
+    for k in range(5):
+        x = R0 + k * col
+        SB["salmon"].box(max(R0, x - T_ / 2), min(R1, x + T_ / 2) if 0 < k < 4 else (R0 + T_ if k == 0 else R1),
+                         DB - UP_D, DB, UP_Z, TOP)
+    for z in rows[1:3]:
+        SB["salmon"].box(R0, R1, DB - UP_D, DB, z - T_ / 2, z + T_ / 2)
+    led(R0 + 0.02, R1 - 0.02, DB - UP_D + 0.05, UP_Z - 0.001)
+    for key, mb in SB.items():                     # out of the run's frame into the world's: swap x and y
+        if mb.v:
+            mb.v = [(y, x, z) for x, y, z in mb.v]
+            mb.obj("East wall " + key, MAT.get(key) or MAT["sage"], C_PROG)
+    SB, DB = keep_sb, keep_db
+    # the tap: satin black gooseneck at the back of the sink
+    XF = XW - CS_D
+    EW["graphite"].tube((XW - 0.07, sy, CTR), (XW - 0.07, sy, CTR + 0.36), 0.012, 12)
+    pts = [(XW - 0.07 - 0.2 * (1 - math.cos(math.pi * t / 10)) / 2, sy, CTR + 0.36 + 0.07 * math.sin(math.pi * t / 10)) for t in range(11)]
+    for p0, p1 in zip(pts, pts[1:]):
+        EW["graphite"].tube(p0, p1, 0.011, 10)
+    EW["graphite"].tube((XW - 0.07, sy + 0.12, CTR), (XW - 0.07, sy + 0.12, CTR + 0.1), 0.01, 10)   # soap pump
+    # two wall chargers on the end cap's face
+    for yc in ((E0 + EP + E1) / 2 - 0.17, (E0 + EP + E1) / 2 + 0.17):
+        charger(XF, yc, 1.05)
+    # the kit in the cubes: (column, row from the bottom)
+    cx0, cx1 = XW - UP_D + 0.02, XW - 0.03
+    def cube(i, j):
+        return R0 + i * col + 0.012, R0 + (i + 1) * col - 0.012, rows[j] + T_ / 2 * (j > 0), rows[j + 1] - T_ / 2 * (j < 2)
+    rnd = random.Random(11)
+    # bottom row: wash buckets | spray bottles | spray bottles | foam cannon, brushes and mitts
+    ya, yb, za, zt = cube(0, 0)
+    for k, m in enumerate(("bucket_r", "bucket_k")):
+        yy = ya + (yb - ya) * (0.27 + 0.46 * k)
+        EW[m].cyl((XW - 0.18, yy, za + 0.17), 0.14, 0.34, "z", 28)
+        EW[m].cyl((XW - 0.18, yy, za + 0.345), 0.148, 0.015, "z", 28)
+        EW["steel"].tube((XW - 0.3, yy - 0.12, za + 0.33), (XW - 0.3, yy + 0.12, za + 0.33), 0.004, 6)
+    for i, ms in ((1, ("bot_r", "bot_w", "bot_b", "bot_w", "bot_r", "bot_w")), (2, ("bot_b", "bot_k", "bot_w", "bot_k", "bot_b", "bot_k"))):
+        ya, yb, za, zt = cube(i, 0)
+        for k, m in enumerate(ms):
+            spray(m, ya + 0.06 + k * (yb - ya - 0.12) / 5, XW - 0.16, za, rnd.uniform(0.2, 0.25))
+    ya, yb, za, zt = cube(3, 0)
+    EW["bot_w"].cyl((XW - 0.17, ya + 0.12, za + 0.11), 0.06, 0.22, "z", 18)                 # foam cannon bottle
+    EW["stainless"].cyl((XW - 0.17, ya + 0.12, za + 0.25), 0.03, 0.06, "z", 12)
+    EW["bot_k"].tube((XW - 0.17, ya + 0.12, za + 0.28), (XW - 0.17, ya + 0.12, za + 0.42), 0.022, 12)
+    for k, m in enumerate(("towel_b", "towel_y", "towel_g")):                                # mitts, stacked
+        EW[m].box(XW - 0.27, XW - 0.07, ya + 0.24, ya + 0.4, za + k * 0.05, za + k * 0.05 + 0.045)
+    for k in range(3):                                                                       # brushes stood in a tub
+        EW["bot_k"].cyl((XW - 0.17, yb - 0.1, za + 0.08), 0.07, 0.16, "z", 18)
+        yy = yb - 0.13 + k * 0.03
+        EW["polisher" if k == 1 else "graphite"].tube((XW - 0.17, yy, za + 0.12), (XW - 0.17 - 0.02 * (k - 1), yy, za + 0.36), 0.009, 8)
+        EW["bot_w"].cyl((XW - 0.17 - 0.02 * (k - 1), yy, za + 0.4), 0.022, 0.08, "z", 10)
+    # middle row: polishers | gallon jugs | gallon jugs | pads
+    ya, yb, za, zt = cube(0, 1)
+    for k in range(2):                                                                       # two DA polishers, lying down
+        yy = ya + (yb - ya) * (0.28 + 0.44 * k)
+        EW["polisher"].tube((XW - 0.27, yy, za + 0.07), (XW - 0.05, yy, za + 0.07), 0.05, 16)
+        EW["graphite"].tube((XW - 0.05, yy, za + 0.07), (XW - 0.03, yy, za + 0.07), 0.035, 12)
+        EW["graphite"].cyl((XW - 0.3, yy, za + 0.07), 0.075, 0.04, "x", 24)
+        EW["pad_o"].cyl((XW - 0.335, yy, za + 0.07), 0.075, 0.03, "x", 24)
+        EW["graphite"].tube((XW - 0.22, yy, za + 0.12), (XW - 0.22, yy, za + 0.2), 0.015, 8)  # side handle
+    for i, ms in ((1, ("bot_w", "bot_r", "bot_w")), (2, ("bot_b", "bot_w", "bot_k"))):
+        ya, yb, za, zt = cube(i, 1)
+        for k, m in enumerate(ms):
+            yy = ya + 0.1 + k * (yb - ya - 0.2) / 2
+            EW[m].box(XW - 0.27, XW - 0.12, yy - 0.075, yy + 0.075, za, za + 0.27)
+            EW[m].box(XW - 0.22, XW - 0.15, yy - 0.075, yy - 0.04, za + 0.27, za + 0.3)
+            EW["bot_k"].cyl((XW - 0.24, yy + 0.04, za + 0.29), 0.022, 0.04, "z", 10)
+    ya, yb, za, zt = cube(3, 1)
+    for s, m in enumerate(("pad_o", "pad_y", "pad_k")):                                     # three stacks of pads
+        for k in range(4):
+            EW[m].cyl((XW - 0.17, ya + 0.1 + s * 0.2, za + 0.015 + k * 0.032), 0.075, 0.028, "z", 24)
+    # top row: kraft boxes | microfibre stacks | microfibre stacks | kraft boxes
+    for i in (0, 3):
+        ya, yb, za, zt = cube(i, 2)
+        for k in range(2):
+            y0_, y1_ = ya + 0.02 + k * (yb - ya) / 2, ya + (k + 1) * (yb - ya) / 2 - 0.02
+            EW["kraft"].box(XW - 0.32, XW - 0.03, y0_, y1_, za, za + 0.3)
+            EW["label"].box(XW - 0.3205, XW - 0.32, (y0_ + y1_) / 2 - 0.05, (y0_ + y1_) / 2 + 0.05, za + 0.2, za + 0.25)
+    for i, ms in ((1, ("towel_g", "towel_b", "towel_y")), (2, ("towel_y", "towel_g", "towel_b"))):
+        ya, yb, za, zt = cube(i, 2)
+        w_ = (yb - ya - 0.06) / 3
+        for s, m in enumerate(ms):
+            for k in range(7):
+                EW[m].box(XW - 0.3 + rnd.uniform(0, 0.01), XW - 0.05, ya + 0.03 + s * w_ + 0.01, ya + 0.03 + (s + 1) * w_ - 0.01,
+                          za + k * 0.034, za + k * 0.034 + 0.031)
+    # -- south of the window: the wheel and tyre rack, five bays, floor to the 10'-0" line
+    RD = 0.66                                                  # deep enough for a tyre stood tread out
+    Q0, Q1 = 0.30, WJ0 - 0.02
+    bay = (Q1 - Q0) / 5
+    lines = [Q0 + k * bay for k in range(6)]
+    XR = XW - RD
+    for y in lines:
+        EW["steel"].box(XR, XR + 0.04, y - 0.02, y + 0.02, 0.0, TOP - 0.05)                 # front upright, 40 mm
+        EW["steel"].box(XW - 0.04, XW, y - 0.02, y + 0.02, 0.0, TOP - 0.05)                 # back upright, on the wall
+        for z in (0.1, 0.86, 1.7, 2.44):                                                    # side rails at each tier
+            if z == 2.44 and y > lines[4] + 0.01:
+                continue
+            EW["steel"].box(XR, XW, y - 0.006, y + 0.006, z - 0.03, z)
+        EW["steel"].box(XR + 0.04, XW - 0.04, y - 0.006, y + 0.006, TOP - 0.05, TOP - 0.02)
+    EW["steel"].box(XR - 0.005, XW, Q0 - 0.02, Q1 + 0.02, TOP - 0.05, TOP)                  # cap at the 10'-0" line
+    EW["led"].box(XR + 0.03, XR + 0.06, Q0, Q1, TOP - 0.056, TOP - 0.05)                    # its LED, washing down
+    t4 = lines[4]
+    for xr in (XW - 0.2, XW - 0.46):                                                        # the tyre rails
+        EW["steel"].tube((xr, Q0, 0.13), (xr, t4, 0.13), 0.014, 12)
+    EW["steel"].box(XR, XW, Q0, t4, 2.44, 2.452)                                            # top shelf
+    rt, made = 0.32, 0
+    zt_ = 0.13 + math.sqrt(rt * rt - 0.13 * 0.13)                                           # a tyre's centre on the rails
+    for b in range(4):
+        y0, y1 = lines[b], lines[b + 1]
+        for k in range(3):
+            tyre(EW["tyre"], (XW - 0.33, y0 + (y1 - y0) * (k + 0.5) / 3, zt_), rt)
+        yb = (y0 + y1) / 2
+        EW["label"].box(XR - 0.002, XR, yb - 0.04, yb + 0.04, 0.05, 0.085)                  # set tag on the rail
+        for k in range(2):                                                                  # two totes, stacked flat
+            z0 = 2.452 + k * 0.26
+            EW["tote"].cyl((XW - 0.33, yb, z0 + 0.125), 0.31, 0.25, "z", 40)
+            EW["label"].box(XW - 0.33 - 0.311, XW - 0.33 - 0.3, yb - 0.05, yb + 0.05, z0 + 0.1, z0 + 0.15)
+        for (cid, cn), zb in ((("930-turbo", ("FL", "RL", "FL", "RL")[b]), 0.86), (("gt3-992", ("FL", "RL", "FL", "RL")[b]), 1.7)):
+            ARM = 0.17
+            for s_ in (-1, 1):
+                EW["steel"].tube((XW - 0.04, yb + s_ * ARM, zb + 0.04), (XW - 0.47, yb + s_ * ARM, zb + 0.04), 0.014, 10)
+                EW["steel"].box(XW - 0.482, XW - 0.47, yb + s_ * ARM - 0.016, yb + s_ * ARM + 0.016, zb + 0.04, zb + 0.09)
+            got = None if ARGS.blocks else car_wheel(cid, cn)       # left wheels: their faces turn to the room
             if not got:
-                EW["cable"].cyl((XW - DPT / 2, y, zb + 0.33), 0.33, 0.26, "x", 32)      # a plain tyre if the car is a block
+                EW["tyre"].cyl((XW - 0.25, yb, zb + 0.37), 0.33, 0.26, "x", 32)
                 continue
             me, r = got
-            zc = zb + 0.014 + math.sqrt(max(r * r - ARM * ARM, 0.01))
             ob = bpy.data.objects.new("Spare wheel %s %s %d" % (cid, cn, made), me)
-            ob.location = (XW - DPT / 2 - 0.01, y, zc)
+            ob.location = (XW - 0.25, yb, zb + 0.054 + math.sqrt(max(r * r - ARM * ARM, 0.01)))
             C_PROG.objects.link(ob); made += 1
-    # -- two wall chargers: a glass-faced connector 0.16 x 0.39 x 0.14, status light, cable coiled on a hook
-    for yc in (4.2, 4.62):                                                             # between the rack and the slot window
-        f = lambda u, v, w, yc=yc: (XW - w, yc + u, 1.0 + v)
-        rrect(EW["chshell"], -0.08, 0.08, 0.0, 0.39, 0.0, 0.12, 0.05, lambda x, y, z: f(x, y, z), 6)
-        rrect(EW["chglass"], -0.077, 0.077, 0.003, 0.387, 0.12, 0.14, 0.048, lambda x, y, z: f(x, y, z), 6)
-        EW["chled"].box(XW - 0.1405, XW - 0.139, yc - 0.035, yc + 0.035, 1.33, 1.338)
-        EW["cable"].tube((XW - 0.06, yc, 1.0), (XW - 0.06, yc, 0.86), 0.011, 10)       # down to the hook
-        EW["steel"].box(XW - 0.09, XW, yc - 0.03, yc + 0.03, 0.80, 0.83)                # hook
-        for k in range(3):                                                             # three loops on it
-            rr, dx = 0.17 - 0.012 * k, 0.03 + 0.022 * k
-            pts = [(XW - dx, yc + rr * math.sin(2 * math.pi * t / 24), 0.82 - rr + rr * math.cos(2 * math.pi * t / 24)) for t in range(25)]
-            for p0, p1 in zip(pts, pts[1:]):
-                EW["cable"].tube(p0, p1, 0.011, 8)
-        EW["chshell"].box(XW - 0.13, XW - 0.03, yc + 0.11, yc + 0.15, 0.62, 0.78)        # the handle, holstered beside
-        EW["cable"].box(XW - 0.11, XW - 0.05, yc + 0.115, yc + 0.145, 0.56, 0.62)
-    # -- detailing corner: base run y 5.55 to 7.75, 0.5 deep, stainless top, sink, slatwall, reels, buckets
-    b0, b1, BD, CT = 5.55, 7.75, 0.5, 0.9                                              # past the slot window (y 4.88 to 5.48)
-    EW["carcass"].box(XW - BD + 0.06, XW, b0, b1, 0.0, 0.1)                             # toe kick
-    EW["carcass"].box(XW - BD, XW, b0, b1, 0.1, CT - 0.04)
-    for k in range(4):                                                                 # walnut fronts, 4 bays
-        ya, yb = b0 + k * (b1 - b0) / 4 + 0.003, b0 + (k + 1) * (b1 - b0) / 4 - 0.003
-        EW["walnut"].box(XW - BD - 0.02, XW - BD, ya, yb, 0.103, CT - 0.043)
-        EW["steel"].box(XW - BD - 0.04, XW - BD - 0.02, (ya + yb) / 2 - 0.12, (ya + yb) / 2 + 0.12, CT - 0.12, CT - 0.1)
-    EW["stainless"].box(XW - BD - 0.03, XW, b0 - 0.01, b1 + 0.01, CT - 0.04, CT)        # top
-    sy = b0 + 0.55                                                                     # the sink, set in it
-    EW["carcass"].box(XW - BD + 0.06, XW - 0.07, sy - 0.25, sy + 0.25, CT - 0.22, CT + 0.001)
-    EW["stainless"].box(XW - BD + 0.07, XW - 0.08, sy - 0.24, sy + 0.24, CT - 0.215, CT - 0.205)
-    EW["brass"].tube((XW - 0.05, sy, CT), (XW - 0.05, sy, CT + 0.34), 0.012, 12)      # gooseneck tap
-    pts = [(XW - 0.05 - 0.12 * (1 - math.cos(math.pi * t / 10)) / 2 * 2, sy, CT + 0.34 + 0.08 * math.sin(math.pi * t / 10)) for t in range(11)]
-    for p0, p1 in zip(pts, pts[1:]):
-        EW["brass"].tube(p0, p1, 0.011, 10)
-    # slatwall above the run, 3" pitch, with a shelf of bottles and towels and the five battery tenders
-    for k in range(15):
-        z = 1.05 + k * 0.076
-        EW["steel"].box(XW - 0.018, XW, b0, b1 + 0.62, z, z + 0.064)
-    EW["steel"].box(XW - 0.2, XW - 0.018, b0 + 0.05, b0 + 1.3, 1.42, 1.44)              # shelf
-    rnd = random.Random(7); yb_ = b0 + 0.1
-    for k in range(12):
-        m = ("bot_r", "bot_b", "bot_w", "bot_k")[rnd.randrange(4)]
-        h = rnd.uniform(0.18, 0.28); rr = rnd.uniform(0.032, 0.042)
-        EW[m].cyl((XW - 0.1, yb_ + rr, 1.44 + h / 2), rr, h, "z", 16)
-        EW["bot_k"].cyl((XW - 0.1, yb_ + rr, 1.44 + h + 0.015), rr * 0.4, 0.03, "z", 10)
-        yb_ += 2 * rr + 0.012
-    EW["steel"].box(XW - 0.22, XW - 0.018, b0 + 1.4, b0 + 2.0, 1.12, 1.14)              # towel shelf
-    for k in range(5):
-        EW["towel"].box(XW - 0.21, XW - 0.03, b0 + 1.43, b0 + 1.97, 1.14 + k * 0.045, 1.18 + k * 0.045)
-    EW["walnut"].box(XW - 0.04, XW - 0.018, b1 + 0.02, b1 + 0.62, 1.1, 2.1)             # tender board
-    for k in range(5):
-        z = 1.2 + k * 0.18
-        EW["carcass"].box(XW - 0.09, XW - 0.04, b1 + 0.12, b1 + 0.32, z, z + 0.12)
-        EW["chled"].box(XW - 0.091, XW - 0.089, b1 + 0.15, b1 + 0.2, z + 0.08, z + 0.095)
-        EW["cable"].tube((XW - 0.06, b1 + 0.32, z + 0.06), (XW - 0.06, b1 + 0.5, z + 0.03), 0.006, 6)
-    # hose reels above the slatwall: air (yellow hose) and water (red), each dropping to a gun on a hook
-    for yy, hm in ((b0 + 0.6, "air"), (b0 + 1.6, "hose")):
-        EW["steel"].box(XW - 0.03, XW, yy - 0.14, yy + 0.14, 2.3, 2.72)
-        EW["steel"].cyl((XW - 0.06, yy, 2.51), 0.2, 0.02, "x", 32)
-        EW["steel"].cyl((XW - 0.26, yy, 2.51), 0.2, 0.02, "x", 32)
-        EW[hm].cyl((XW - 0.16, yy, 2.51), 0.15, 0.18, "x", 32)
-        EW["steel"].cyl((XW - 0.16, yy, 2.51), 0.05, 0.22, "x", 12)
-        EW[hm].tube((XW - 0.16, yy, 2.36), (XW - 0.16, yy, 2.2), 0.009, 8)
-        EW[hm].tube((XW - 0.16, yy, 2.2), (XW - 0.2, yy + 0.1, 1.9), 0.009, 8)
-        EW["bot_k"].box(XW - 0.24, XW - 0.16, yy + 0.08, yy + 0.12, 1.78, 1.92)
-    # buckets at the end of the run: one red, one black, each with its lid
-    for yy, bm_ in ((b1 + 0.25, "bucket_r"), (b1 + 0.6, "bucket_k")):
-        EW[bm_].cyl((XW - 0.3, yy, 0.18), 0.15, 0.36, "z", 28)
-        EW[bm_].cyl((XW - 0.3, yy, 0.37), 0.158, 0.02, "z", 28)
+    # the air bay, at the window: compressor on the floor, the two reels on the wall, the inflator on a hook
+    y0, y1 = lines[4], lines[5]; yb = (y0 + y1) / 2
+    EW["steel"].box(XR, XW, y0, y1, 0.1, 0.112)                                             # bottom shelf
+    EW["red"].cyl((XW - 0.33, yb, 0.33), 0.17, 0.62, "y", 32)                               # the tank, on it
+    for s_ in (-1, 1):
+        EW["red"].cyl((XW - 0.33, yb + s_ * 0.31, 0.33), 0.165, 0.03, "y", 32)
+        EW["graphite"].box(XW - 0.45, XW - 0.21, yb + s_ * 0.2 - 0.02, yb + s_ * 0.2 + 0.02, 0.112, 0.19)
+    EW["graphite"].box(XW - 0.44, XW - 0.2, yb - 0.2, yb + 0.12, 0.49, 0.66)                 # motor and pump
+    EW["graphite"].cyl((XW - 0.25, yb + 0.2, 0.58), 0.06, 0.1, "x", 20)
+    EW["stainless"].cyl((XW - 0.51, yb + 0.2, 0.55), 0.035, 0.012, "x", 20)                  # gauge
+    EW["air"].tube((XW - 0.2, yb + 0.2, 0.55), (XW - 0.05, yb + 0.2, 0.9), 0.008, 8)        # line up to the reels
+    EW["air"].tube((XW - 0.05, yb + 0.2, 0.9), (XW - 0.05, yb + 0.2, 1.6), 0.008, 8)
+    for zc, hm in ((1.62, "air"), (2.36, "hose")):
+        EW["steel"].box(XW - 0.03, XW, yb - 0.15, yb + 0.15, zc - 0.22, zc + 0.22)
+        EW["steel"].cyl((XW - 0.06, yb, zc), 0.21, 0.02, "x", 36)
+        ring = [(XW - 0.28, yb + 0.2 * math.cos(2 * math.pi * t / 32), zc + 0.2 * math.sin(2 * math.pi * t / 32)) for t in range(33)]
+        for p0, p1 in zip(ring, ring[1:]):                                                 # the open front flange
+            EW["steel"].tube(p0, p1, 0.012, 8)
+        for t in range(4):
+            a_ = math.pi / 4 + t * math.pi / 2
+            EW["steel"].tube((XW - 0.28, yb, zc), (XW - 0.28, yb + 0.2 * math.cos(a_), zc + 0.2 * math.sin(a_)), 0.01, 8)
+        EW[hm].cyl((XW - 0.17, yb, zc), 0.16, 0.2, "x", 36)
+        EW["steel"].cyl((XW - 0.17, yb, zc), 0.05, 0.24, "x", 12)
+        EW[hm].tube((XW - 0.17, yb, zc - 0.16), (XW - 0.17, yb - 0.25, zc - 0.36), 0.009, 8)  # to the guide, gun on a hook
+        EW["graphite"].box(XW - 0.21, XW - 0.13, yb - 0.29, yb - 0.21, zc - 0.5, zc - 0.36)
+    EW["graphite"].box(XW - 0.08, XW, y1 - 0.1, y1 - 0.06, 1.1, 1.13)                        # inflator hook
+    EW["air"].tube((XW - 0.06, y1 - 0.08, 1.12), (XW - 0.06, y1 - 0.08, 0.95), 0.007, 8)
+    EW["stainless"].cyl((XW - 0.06, y1 - 0.08, 0.92), 0.04, 0.03, "x", 18)
     for key, mb in EW.items():
         if mb.v:
             mb.obj("East wall " + key, MAT.get(key) or MAT["steel"], C_PROG)
