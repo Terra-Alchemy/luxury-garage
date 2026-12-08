@@ -1598,13 +1598,11 @@ body{background:var(--ground);overflow:hidden;font:12px/1 Inter,Arial,Helvetica,
   // Moving stops at the sheets' edges, with a small margin; a view larger than the set is centred on it.
   const lim = (v, size, full, m = 40) => size >= full + 2 * m ? (full - size) / 2 : Math.min(Math.max(v, -m), full + m - size);
   const clamp = () => { vb.x = lim(vb.x, vb.w, SW); vb.y = lim(vb.y, vb.h, SH); };
-  // A sheet fills the window's width, top edge first; a window taller than the sheet shows it whole.
+  // A sheet fills the window's width, top edge first; in a window taller than the sheet it sits in the middle.
   const fit = i => {
     const [x, y, w, h] = SHEETS[i].r, b = box(), a = b.width / Math.max(b.height, 1), m = 40;
     const W = w + 2 * m, H = W / a;
-    if (H < h + 2 * m) return {x: x - m, y: y - m, w: W, h: H};
-    const h2 = h + 2 * m, w2 = h2 * a;
-    return {x: x + w / 2 - w2 / 2, y: y - m, w: w2, h: h2};
+    return {x: x - m, y: H < h + 2 * m ? y - m : y + h / 2 - H / 2, w: W, h: H};
   };
   let anim = 0;
   const go = i => {
