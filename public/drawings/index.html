@@ -23,13 +23,17 @@ body{background:var(--bg);color:var(--ink);font:15px/1.4 'Archivo Narrow','Arial
 header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:8px max(16px,env(safe-area-inset-left,0px));background:var(--bar);border-bottom:1px solid var(--line)}
 h1{font-size:19px;font-weight:700;margin:0;letter-spacing:-.01em;white-space:nowrap}
 h1 span{font-weight:400;color:var(--mute)}
-nav{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
+nav{display:flex;flex-wrap:wrap;gap:6px 14px;margin-left:auto}
 button{font:inherit;font-size:14px;min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:6px;background:var(--btn);color:var(--ink);cursor:pointer}
 button:hover{border-color:var(--ink)}
 button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 button[aria-pressed=true]{background:var(--on);color:var(--bar);border-color:var(--on)}
-.zoom{display:flex;gap:6px}
+.group{display:flex;flex-wrap:wrap;gap:6px}
 .zoom button{width:38px;padding:0;font-size:18px}
+.zoom button.both{width:auto;padding:0 12px;font-size:14px}
+.arrow{width:38px;padding:0;font-size:22px;line-height:1}
+.arrow:disabled{opacity:.35;cursor:default;border-color:var(--line)}
+.sheet.here:not([aria-pressed=true]){border-color:var(--ink);box-shadow:inset 0 -2px 0 var(--ink)}
 #vp{position:relative;overflow:hidden;touch-action:none;cursor:grab}
 #vp.drag{cursor:grabbing}
 #vp>svg{position:absolute;inset:0;width:100%;height:100%;display:block;filter:drop-shadow(0 2px 10px rgba(0,0,0,.25))}
@@ -40,17 +44,22 @@ button[aria-pressed=true]{background:var(--on);color:var(--bar);border-color:var
 <body>
 <header>
   <h1>Collector's Garage <span>A-101, A-201</span></h1>
-  <nav aria-label="Views">
-    <button data-go="set" aria-pressed="true">Both sheets</button>
-    <button data-go="a101">A-101</button>
-    <button data-go="plan">Floor plan</button>
-    <button data-go="notes">Notes and schedules</button>
-    <button data-go="a201">A-201</button>
-    <button data-go="south">South</button>
-    <button data-go="north">North</button>
-    <button data-go="east">East</button>
-    <button data-go="west">West</button>
-    <span class="zoom"><button id="zo" aria-label="Zoom out">&minus;</button><button id="zi" aria-label="Zoom in">+</button></span>
+  <nav aria-label="Sheets and views">
+    <span class="group pager">
+      <button id="prev" class="arrow" aria-label="Previous sheet" title="Previous sheet (&larr;)">&lsaquo;</button>
+      <button data-go="a101" class="sheet">A-101 Floor plan</button>
+      <button data-go="a201" class="sheet">A-201 Elevations</button>
+      <button id="next" class="arrow" aria-label="Next sheet" title="Next sheet (&rarr;)">&rsaquo;</button>
+    </span>
+    <span class="group">
+      <button data-go="plan">Plan</button>
+      <button data-go="notes">Notes and schedules</button>
+      <button data-go="south">South</button>
+      <button data-go="north">North</button>
+      <button data-go="east">East</button>
+      <button data-go="west">West</button>
+    </span>
+    <span class="group zoom"><button data-go="set" class="both" title="Both sheets">Both</button><button id="zo" aria-label="Zoom out">&minus;</button><button id="zi" aria-label="Zoom in">+</button></span>
   </nav>
 </header>
 <main id="vp">
@@ -1586,7 +1595,7 @@ button[aria-pressed=true]{background:var(--on);color:var(--bar);border-color:var
 </g>
 </g>
 </svg>
-<div id="hint">Drag to pan, scroll or pinch to zoom</div>
+<div id="hint">Scroll or drag to move &middot; Ctrl + scroll or pinch to zoom &middot; &larr; &rarr; next sheet</div>
 </main>
 <script>
 {
@@ -1595,23 +1604,47 @@ button[aria-pressed=true]{background:var(--on);color:var(--bar);border-color:var
   svg.removeAttribute('width'); svg.removeAttribute('height');
   svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
   const SW = 9800, SH = 3600, B = 5000;   // two 4800 x 3600 sheets side by side; A-201 starts at B
+  const SHEETS = ['a101', 'a201'];
   const views = {set: [0, 0, SW, SH], a101: [0, 0, 4800, SH], plan: [60, 60, 4200, 2320], notes: [60, 2330, 4220, 1240],
     a201: [B, 0, 4800, SH], south: [B + 60, 20, 4130, 1260], north: [B + 60, 1240, 4130, 1260],
     east: [B + 60, 2480, 1620, 900], west: [B + 1690, 2480, 1620, 900]};
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const prev = document.getElementById('prev'), next = document.getElementById('next');
   let vb = {x: 0, y: 0, w: SW, h: SH};
-  const apply = () => svg.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
+  let at = 'a101';   // the named view on screen, or null once panned or zoomed by hand
   const box = () => vp.getBoundingClientRect();
-  // Fit a sheet region to the window, keeping the window's aspect.
+  // The sheet nearest the middle of the window, or -1 while both are in view.
+  const sheetIndex = () => vb.w > 7000 ? -1 : (vb.x + vb.w / 2 < (4800 + B) / 2 ? 0 : 1);
+  const mark = () => {
+    const i = sheetIndex();
+    SHEETS.forEach((s, k) => document.querySelector(`[data-go=${s}]`).classList.toggle('here', k === i));
+    prev.disabled = i === 0; next.disabled = i === SHEETS.length - 1;
+  };
+  const apply = () => { svg.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`); mark(); };
+  // Keep some of the drawing on screen whatever the pan.
+  const clamp = () => {
+    const cx = Math.min(Math.max(vb.x + vb.w / 2, 0), SW), cy = Math.min(Math.max(vb.y + vb.h / 2, 0), SH);
+    vb.x = cx - vb.w / 2; vb.y = cy - vb.h / 2;
+  };
+  // Fit a region whole in the window, keeping the window's aspect.
   const fitTo = r => {
     const b = box(), a = b.width / Math.max(b.height, 1);
     let [x, y, w, h] = r;
     if (w / h > a) { const nh = w / a; y -= (nh - h) / 2; h = nh; } else { const nw = h * a; x -= (nw - w) / 2; w = nw; }
     return {x, y, w, h};
   };
+  // A sheet fills the window's width, top edge first; scroll down for the rest. A window
+  // taller than the sheet shows it whole.
+  const fitWidth = r => {
+    const b = box(), a = b.width / Math.max(b.height, 1), m = 40;
+    const w = r[2] + 2 * m, h = w / a;
+    return h >= r[3] + 2 * m ? fitTo(r) : {x: r[0] - m, y: r[1] - m, w, h};
+  };
+  const target = name => (SHEETS.includes(name) ? fitWidth : fitTo)(views[name]);
   let anim = 0;
   const go = (name) => {
-    const to = fitTo(views[name]);
+    const to = target(name);
+    at = name;
     for (const b of document.querySelectorAll('[data-go]')) b.setAttribute('aria-pressed', String(b.dataset.go === name));
     cancelAnimationFrame(anim);
     if (still) { vb = to; apply(); return; }
@@ -1624,7 +1657,12 @@ button[aria-pressed=true]{background:var(--on);color:var(--bar);border-color:var
     };
     anim = requestAnimationFrame(step);
   };
-  const unpress = () => { for (const b of document.querySelectorAll('[data-go]')) b.setAttribute('aria-pressed', 'false'); };
+  const page = d => {
+    const i = sheetIndex();
+    const j = i < 0 ? (d > 0 ? 0 : SHEETS.length - 1) : Math.min(Math.max(i + d, 0), SHEETS.length - 1);
+    if (j !== i || at !== SHEETS[j]) go(SHEETS[j]);
+  };
+  const unpress = () => { at = null; cancelAnimationFrame(anim); for (const b of document.querySelectorAll('[data-go]')) b.setAttribute('aria-pressed', 'false'); };
   // Zoom by factor k about a client point.
   const zoomAt = (k, cx, cy) => {
     const b = box();
@@ -1632,26 +1670,38 @@ button[aria-pressed=true]{background:var(--on);color:var(--bar);border-color:var
     const w = Math.min(Math.max(vb.w * k, 120), SW * 3);
     const f = w / vb.w;
     vb = {x: px - (px - vb.x) * f, y: py - (py - vb.y) * f, w, h: vb.h * f};
-    apply(); unpress();
+    unpress(); clamp(); apply();
+  };
+  // Move by a distance in screen pixels.
+  const panBy = (dx, dy) => {
+    const b = box();
+    vb.x += dx / b.width * vb.w; vb.y += dy / b.height * vb.h;
+    unpress(); clamp(); apply();
   };
   for (const b of document.querySelectorAll('[data-go]')) b.addEventListener('click', () => go(b.dataset.go));
+  prev.addEventListener('click', () => page(-1));
+  next.addEventListener('click', () => page(1));
   const mid = () => { const b = box(); return [b.left + b.width / 2, b.top + b.height / 2]; };
   document.getElementById('zi').addEventListener('click', () => zoomAt(0.66, ...mid()));
   document.getElementById('zo').addEventListener('click', () => zoomAt(1.5, ...mid()));
-  vp.addEventListener('wheel', e => { e.preventDefault(); zoomAt(Math.exp(e.deltaY * (e.deltaMode ? 0.05 : 0.0015)), e.clientX, e.clientY); }, {passive: false});
+  // The wheel scrolls (shift for sideways); ctrl + wheel, which is also a trackpad pinch, zooms.
+  vp.addEventListener('wheel', e => {
+    e.preventDefault();
+    const u = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? box().height : 1;
+    if (e.ctrlKey || e.metaKey) { zoomAt(Math.exp(e.deltaY * u * 0.0025), e.clientX, e.clientY); return; }
+    let dx = e.deltaX * u, dy = e.deltaY * u;
+    if (e.shiftKey && !dx) { dx = dy; dy = 0; }
+    panBy(dx, dy);
+  }, {passive: false});
   const pts = new Map();
   let last = null;
   vp.addEventListener('pointerdown', e => { vp.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); vp.classList.add('drag'); last = null; });
   vp.addEventListener('pointermove', e => {
     if (!pts.has(e.pointerId)) return;
-    const prev = pts.get(e.pointerId);
+    const p0 = pts.get(e.pointerId);
     pts.set(e.pointerId, [e.clientX, e.clientY]);
-    const b = box();
-    if (pts.size === 1) {
-      vb.x -= (e.clientX - prev[0]) / b.width * vb.w;
-      vb.y -= (e.clientY - prev[1]) / b.height * vb.h;
-      apply(); unpress();
-    } else if (pts.size === 2) {
+    if (pts.size === 1) panBy(p0[0] - e.clientX, p0[1] - e.clientY);
+    else if (pts.size === 2) {
       const [p, q] = [...pts.values()];
       const d = Math.hypot(p[0] - q[0], p[1] - q[1]);
       if (last) zoomAt(last / d, (p[0] + q[0]) / 2, (p[1] + q[1]) / 2);
@@ -1662,15 +1712,32 @@ button[aria-pressed=true]{background:var(--on);color:var(--bar);border-color:var
   vp.addEventListener('pointerup', up);
   vp.addEventListener('pointercancel', up);
   addEventListener('keydown', e => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.target.closest('button') && (e.key === 'Enter' || e.key === ' ')) return;
-    if (e.key === '+' || e.key === '=') zoomAt(0.66, ...mid());
+    const h = box().height;
+    if (e.key === 'ArrowRight') { e.preventDefault(); page(1); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); page(-1); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); panBy(0, h * 0.2); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); panBy(0, -h * 0.2); }
+    else if (e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); panBy(0, h * 0.85); }
+    else if (e.key === 'PageUp') { e.preventDefault(); panBy(0, -h * 0.85); }
+    else if (e.key === 'Home') { e.preventDefault(); go(SHEETS[0]); }
+    else if (e.key === 'End') { e.preventDefault(); go(SHEETS[SHEETS.length - 1]); }
+    else if (e.key === '+' || e.key === '=') zoomAt(0.66, ...mid());
     else if (e.key === '-') zoomAt(1.5, ...mid());
-    else if (e.key === '0') go('set');
+    else if (e.key === '0') go(SHEETS[Math.max(sheetIndex(), 0)]);
   });
   // A hidden frame (the site's other tab) measures 0 x 0: keep the view as it is until it shows again.
-  const ro = new ResizeObserver(() => { const r = box(); if (!r.width || !r.height) return; const c = {x: vb.x + vb.w / 2, y: vb.y + vb.h / 2}; const f = fitTo([vb.x, vb.y, vb.w, vb.h]); vb = {...f, x: c.x - f.w / 2, y: c.y - f.h / 2}; apply(); });
+  // A named view is fitted again to the new window; a hand-set one keeps its centre and scale.
+  const ro = new ResizeObserver(() => {
+    const r = box(); if (!r.width || !r.height) return;
+    if (at) { cancelAnimationFrame(anim); vb = target(at); apply(); return; }
+    const c = {x: vb.x + vb.w / 2, y: vb.y + vb.h / 2}; const f = fitTo([vb.x, vb.y, vb.w, vb.h]);
+    vb = {...f, x: c.x - f.w / 2, y: c.y - f.h / 2}; apply();
+  });
   ro.observe(vp);
-  vb = fitTo(views.set); apply();
+  vb = target('a101'); apply();
+  for (const b of document.querySelectorAll('[data-go]')) b.setAttribute('aria-pressed', String(b.dataset.go === 'a101'));
 }
 </script>
 </body>
