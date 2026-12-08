@@ -10,22 +10,22 @@
  "lightmaps": {
   "1": {
    "file": "aframe-lm-1.webp",
-   "scale": 1.60287,
+   "scale": 1.60306,
    "size": 6144
   },
   "3": {
    "file": "aframe-lm-3.webp",
-   "scale": 0.82393,
+   "scale": 0.82375,
    "size": 6144
   },
   "m": {
    "file": "aframe-lm-m.webp",
-   "scale": 1.44225,
+   "scale": 1.44221,
    "size": 2048
   },
   "0": {
    "file": "aframe-lm-0.webp",
-   "scale": 5.12543,
+   "scale": 4.09162,
    "size": 6144
   },
   "2": {
@@ -35,7 +35,7 @@
   },
   "ground": {
    "file": "aframe-lm-ground.webp",
-   "scale": 1.5013,
+   "scale": 1.50132,
    "size": 2048
   }
  },
@@ -1142,5 +1142,5 @@
   "door_w": 3.048,
   "door_h": 3.048
  },
- "built": "2026-12-07 13:16"
+ "built": "2026-12-08 00:15"
 }
