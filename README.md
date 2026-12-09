@@ -19,6 +19,8 @@ The detailed Porsches are free models from Sketchfab under CC BY 4.0, prepared w
 - Porsche 911 Singer by weecheehong
 - Porsche 911 Turbo (930, 1975) by lionsharp
 
+The FJ40 on the patio's display plinth is *1976 Toyota Land Cruiser FJ40* by tonielpro520 on Sketchfab, CC BY 4.0, kept with the downloaded models in `exports/aframe/models/fj40/` (not in git) and refinished in the study (`blender/aframe_patio.py`). The patio's plants are from the Leaf library, thinned for the web by the same script.
+
 The MacBook Pro 14" on the coffee table is *2021 Macbook Pro 14" (M1 Pro / M1 Max)* by akshatmittal on Sketchfab, CC BY 4.0, kept in `assets/models/` and recoloured in the study.
 
 The plants are Quixel Megascans scans from Fab.

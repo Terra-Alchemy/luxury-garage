@@ -392,7 +392,7 @@ for o in MESHES:
         GROUP[o.name] = "glass"
     elif ks <= {"emit", "emitproc"} and AREA[o.name] < 2:
         GROUP[o.name] = "emit"
-    elif "ms" in ks or v / max(AREA[o.name], 1e-6) > 1500 or (tris(o) > 30000 and AREA[o.name] < 20):
+    elif o.get("vertex_lit") or "ms" in ks or v / max(AREA[o.name], 1e-6) > 1500 or (tris(o) > 30000 and AREA[o.name] < 20):
         GROUP[o.name] = "vertex"
     elif o.name == "Ground":
         GROUP[o.name] = "ground"
@@ -840,6 +840,8 @@ joined = []
 def vkey(o):
     if o.get("car"):
         return o["move"]
+    if o.get("web_part"):                           # a part heavy enough for a file of its own (the patio trees)
+        return o["web_part"]
     return "landscape" if o.get("landscape") else "interior"
 
 
@@ -866,6 +868,8 @@ for key, objs in sorted(by_part.items()):
         j["car"] = 1; j["move"] = key
     elif key == "landscape":
         j["landscape"] = 1
+    elif key not in ("interior",):
+        j["landscape"] = 1; j["web_part"] = key
     GROUP[j.name] = "vertex"
     joined.append(j)
     log("joined", j.name, len(objs), "objects", len(j.data.vertices), "verts")
@@ -1005,6 +1009,8 @@ for o in MESHES:
     if GROUP.get(o.name) == "glass":
         o["glass"] = 1
 def part(o):
+    if o.get("web_part") and GROUP.get(o.name) == "vertex":
+        return o["web_part"]
     if o.get("car"):
         return "cars"
     if o.get("landscape") and GROUP.get(o.name) == "vertex":
@@ -1017,7 +1023,8 @@ for o in bpy.data.objects:                       # meshes lit per vertex with no
         while len(o.data.uv_layers):
             o.data.uv_layers.remove(o.data.uv_layers[0])
 models = []
-for pt in ("building", "interior", "landscape", "cars"):
+WEB_PARTS = sorted({o["web_part"] for o in bpy.data.objects if o.type == "MESH" and o.get("web_part")})
+for pt in ["building", "interior", "landscape"] + WEB_PARTS + ["cars"]:
     objs = [o for o in bpy.data.objects if o.type == "MESH" and part(o) == pt]
     if not objs:
         continue
@@ -1026,6 +1033,8 @@ for pt in ("building", "interior", "landscape", "cars"):
     export_glb(glb)
     models.append(os.path.basename(glb))
     log("glb", pt, len(objs), "objects %.1f MB" % (os.path.getsize(glb) / 1e6))
+    if os.path.getsize(glb) > 25 * 2 ** 20:         # Cloudflare Pages refuses larger files: split it (web_part)
+        raise SystemExit("%s is over 25 MiB" % glb)
 
 
 # ------------------------------------------------------------------ 8. the rig, in the viewer's (y-up) frame
