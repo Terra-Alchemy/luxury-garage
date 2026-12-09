@@ -3,6 +3,8 @@
   "aframe-building.glb",
   "aframe-interior.glb",
   "aframe-landscape.glb",
+  "aframe-tree-ironwood.glb",
+  "aframe-tree-paloverde.glb",
   "aframe-cars.glb"
  ],
  "samples": 8192,
@@ -10,32 +12,32 @@
  "lightmaps": {
   "1": {
    "file": "aframe-lm-1.webp",
-   "scale": 1.60306,
+   "scale": 1.59207,
+   "size": 6144
+  },
+  "0": {
+   "file": "aframe-lm-0.webp",
+   "scale": 2.25315,
    "size": 6144
   },
   "3": {
    "file": "aframe-lm-3.webp",
-   "scale": 0.82375,
+   "scale": 0.70354,
    "size": 6144
   },
   "m": {
    "file": "aframe-lm-m.webp",
-   "scale": 1.44221,
+   "scale": 1.43703,
    "size": 2048
-  },
-  "0": {
-   "file": "aframe-lm-0.webp",
-   "scale": 4.09162,
-   "size": 6144
   },
   "2": {
    "file": "aframe-lm-2.webp",
-   "scale": 1.6002,
+   "scale": 1.60021,
    "size": 6144
   },
   "ground": {
    "file": "aframe-lm-ground.webp",
-   "scale": 1.50132,
+   "scale": 1.50232,
    "size": 2048
   }
  },
@@ -343,6 +345,51 @@
     -9.0841
    ],
    "hfov": 65.47,
+   "ortho": null
+  },
+  {
+   "name": "patio axis",
+   "pos": [
+    -14.3684,
+    1.6,
+    -2.5816
+   ],
+   "target": [
+    -20.2736,
+    1.6,
+    -3.6441
+   ],
+   "hfov": 83.97,
+   "ortho": null
+  },
+  {
+   "name": "patio lounge",
+   "pos": [
+    -12.7336,
+    1.6,
+    -2.63
+   ],
+   "target": [
+    -17.711,
+    0.3557,
+    0.4809
+   ],
+   "hfov": 78.58,
+   "ortho": null
+  },
+  {
+   "name": "patio plinth",
+   "pos": [
+    -23.751,
+    1.7,
+    -0.7816
+   ],
+   "target": [
+    -18.699,
+    1.0264,
+    -3.9475
+   ],
+   "hfov": 73.74,
    "ortho": null
   },
   {
@@ -1142,5 +1189,5 @@
   "door_w": 3.048,
   "door_h": 3.048
  },
- "built": "2026-12-08 00:15"
+ "built": "2026-12-09 15:10"
 }

@@ -6,6 +6,7 @@ import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {MeshBVH} from 'three-mesh-bvh';
 import {FLY_SPEED, Walker} from './walk.ts';
 import {GarageRig, type GarageState, type RigMeta} from './rig.ts';
+import {Fire} from './fire.ts';
 
 // The A-frame garage viewer. The model is the Blender study (blender/aframe_study.py), baked by
 // blender/export_web.py: its light is Cycles' (sun, sky and interior lights, with bounce), so the
@@ -13,7 +14,7 @@ import {GarageRig, type GarageState, type RigMeta} from './rig.ts';
 // dense ones (plants, cacti, cars) carry the light per vertex (_irr), and procedural colours baked
 // per vertex come as _alb. The only live lighting is reflection: an environment captured from the
 // baked model itself, specular only, so chrome, glass, marble and metal still catch the room. The doors,
-// lifts and cars move (rig.ts).
+// lifts and cars move (rig.ts), and the patio fire flickers (fire.ts).
 
 export type Mode = 'orbit' | 'walk' | 'fly';
 export type Cam = {name: string; pos: number[]; target: number[]; hfov: number | null; ortho: number | null};
@@ -57,6 +58,7 @@ export class AframeViewer {
   private saved = {pos: new THREE.Vector3(), target: new THREE.Vector3(), hfov: 60};
   private state: Snapshot = {mode: 'orbit', loaded: 0, ready: false, error: null, cameras: [], samples: 0, walkReady: false, plan: null, garage: null};
   private rig: GarageRig | null = null;
+  private fire = new Fire(this.clip);
   private gains = new Map<string, {value: number}>();
   private walkFov = WALK_FOV;
   private ro: ResizeObserver;
@@ -122,6 +124,7 @@ export class AframeViewer {
       }
       // The building's middle, from the joined atlas of the shell and roof (the site around it is far larger).
       model.updateMatrixWorld(true);
+      this.fire.finish(this.scene);
       const box = new THREE.Box3();
       model.traverse(o => { if (/^Atlas[ _][023]$/.test(o.name)) box.expandByObject(o); }); // the loader writes 'Atlas 0' as Atlas_0
       if (box.isEmpty()) box.setFromObject(model);
@@ -145,8 +148,9 @@ export class AframeViewer {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh) return;
       // glTF node extras land on the node, which is the parent group when a mesh has several materials
-      const ud: {lm?: string; vlm?: number; glass?: number; move?: string} = {};
+      const ud: {lm?: string; vlm?: number; glass?: number; move?: string; flame?: number} = {};
       for (let p: THREE.Object3D | null = mesh; p && p !== root; p = p.parent) for (const [k, v] of Object.entries(p.userData)) if (!(k in ud)) (ud as Record<string, unknown>)[k] = v;
+      if (ud.flame) { this.fire.adopt(mesh, ud.flame === 2); return; }
       const g = mesh.geometry;
       const lmKey = ud.lm !== undefined && lms.has(String(ud.lm)) && g.attributes.uv1 ? String(ud.lm) : null;
       const vIrr = !lmKey && !!g.attributes._irr;
@@ -256,6 +260,7 @@ export class AframeViewer {
     if (this.mode !== 'orbit') { moving = this.walker.moving(); this.walker.update(dt, this.camera); }
     else moving = this.controls.update();
     if (this.rig?.update(dt)) moving = true;
+    if (this.fire.update(dt, this.camera)) moving = true;
     if (this.needs || moving) {
       this.renderer.toneMappingExposure = this.exposure;
       this.renderer.render(this.scene, this.camera);

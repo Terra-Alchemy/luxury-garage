@@ -919,17 +919,21 @@ def site(mb):
 ground = build("Ground", MAT["ground"], C_SITE, lambda m: m.poly(
     [(-150, -150, -0.1), (150, -150, -0.1), (150, 150, -0.1), (-150, 150, -0.1)]))
 tile_uvs(build("Slab", MAT["terrazzo_floor"], C_SHELL, lambda m: m.box(X_W - WALL, X_E + WALL, -WALL, D + WALL, -0.1, 0)), TZ_TILE)
-# the driveway apron; the patio: the covered porch and PATIO on past the gable frame, the width of the building
-PATIO = 14 * FT
+# the driveway apron; the patio: the covered porch and PATIO on past the gable frame, PATIO_SIDE wider than the
+# building each side (so a walk wraps the furniture), in a PATIO_BAND planting band (aframe_patio.py). The south
+# strip stops at the apron.
+PATIO, PATIO_SIDE, PATIO_BAND = 24 * FT, 2.96, 3.0
 APRON = (XO - WALL - 1.0, X_E + WALL + 1.0, -14, -WALL)
-PATIO_R = (XO - WALL - PATIO, X_W - WALL, -WALL, D + WALL)
+PATIO_R = (XO - WALL - PATIO, X_W - WALL, -WALL - PATIO_SIDE, D + WALL + PATIO_SIDE)
 paved("Apron", *APRON, -0.03, "wesn")
-paved("Patio", *PATIO_R, -0.01, "wsn", along="x")
+paved("Patio", PATIO_R[0], PATIO_R[1], -WALL, PATIO_R[3], -0.01, "wn", along="x")
+paved("Patio south", PATIO_R[0], APRON[0], PATIO_R[2], -WALL, -0.01, "ws", along="x")
 
 
-def west_path(m):  # stepping stones from the patio corner into the south-west garden, clear of the apron
+def west_path(m):  # stepping stones from the patio's south edge, through the band, into the south-west garden
     for k in range(7):
-        m.box(XO - 2.75, XO - 1.45, -1.0 - k * 0.9, -0.4 - k * 0.9, -0.1, -0.05)
+        y1 = PATIO_R[2] - 0.35 - k * 0.9
+        m.box(XO - 2.75, XO - 1.45, y1 - 0.6, y1, -0.1, -0.05)
 build("Garden path", MAT["apron"], C_SITE, west_path)
 
 # ------------------------------------------------------------------ roof
@@ -4287,9 +4291,10 @@ _placed = []
 
 
 def _clear(x, y, r):
-    if XO - 2.95 < x < XO - 1.25 and -6.6 < y < -0.2:                 # the stepping stones
+    if XO - 2.95 < x < XO - 1.25 and PATIO_R[2] - 6.8 < y < PATIO_R[2]:   # the stepping stones
         return False
-    for x0, x1, y0, y1 in (APRON, PATIO_R):                          # and the paving
+    _pb = (PATIO_R[0] - PATIO_BAND - 0.3, PATIO_R[1] + 0.6, PATIO_R[2] - PATIO_BAND - 0.3, PATIO_R[3] + PATIO_BAND + 0.3)
+    for x0, x1, y0, y1 in (APRON, PATIO_R, _pb):                     # the paving and the patio's planting band
         if x0 - r < x < x1 + r and y0 - r < y < y1 + r:
             return False
     return all((x - px_) ** 2 + (y - py_) ** 2 > (r + pr_) ** 2 for px_, py_, pr_ in _placed)
@@ -4322,8 +4327,8 @@ def drift(x0, x1, y0, y1, mix, n, tries=60):
 
 WEST = {"spineless_yucca": 2, "column_cactus": 3, "barrel_cactus": 4, "aloe_vera": 4, "red_fountain_grass": 5,
         "rhazya": 3, "rosemary": 3, "kangaroo_paw": 3}
-drift(PATIO_R[0] - 6.0, PATIO_R[0] - 0.4, -0.6, D + 2.5, WEST, 36)               # the garden past the patio
-drift(XO - 5.0, XO - WALL - 0.2, -6.0, -1.0, {"aloe_vera": 3, "barrel_cactus": 3, "red_fountain_grass": 2,
+drift(PATIO_R[0] - PATIO_BAND - 6.0, PATIO_R[0] - PATIO_BAND - 0.5, PATIO_R[2] - 2.0, PATIO_R[3] + 2.0, WEST, 36)  # the garden past the band
+drift(XO - 5.0, XO - WALL - 0.2, PATIO_R[2] - PATIO_BAND - 3.5, PATIO_R[2] - PATIO_BAND - 0.3, {"aloe_vera": 3, "barrel_cactus": 3, "red_fountain_grass": 2,
                                                "column_cactus": 1}, 10)        # by the stepping stones
 drift(PATIO_R[0], X_E + 2.0, D + WALL + 0.9, D + WALL + 2.8,
       {"rosemary": 3, "rhazya": 3, "red_fountain_grass": 3, "kangaroo_paw": 2, "spineless_yucca": 1}, 26)   # north
@@ -4483,15 +4488,9 @@ _ox, _oy = -8.979, 7.349                                   # where the client se
 _zo = planter("belly", "pl_white", _ox, _oy, 0.66, 0.56)
 potted("Potted olive tree", (_ox, _oy, 0.0), pot_parts() + [olive_tree(_ox, _oy, _zo, 2.2)])
 
-# olive trees beyond, built like the potted one but at full size, the leaves coarser so they stay light
-for i_, (x, y, h) in enumerate(((XO - 10, -6, 5.2), (XO - 14, 4, 6.0), (X_W + 3, D + 8, 6.2), (X_W + 12, D + 7, 5.6),
-                                 (X_E + 5.0, D + 4.0, 5.4), (X_E + 6.5, -7.0, 4.8), (XO - 16, D + 5, 6.4))):
-    _bk = MB()
-    _lv = olive_tree(x, y, -0.1, h, seed=101 + i_, bark=_bk, coarse=2.0, girth=h / 1.6)
-    for c_ in list(_lv.users_collection):
-        c_.objects.unlink(_lv)
-    C_SITE.objects.link(_lv); _lv.name = "Olive tree %d leaves" % i_; _lv["landscape"] = 1
-    _bo = _bk.obj("Olive tree %d" % i_, MAT["bark"], C_SITE); _bo["landscape"] = 1
+# the patio past the gable: paving details, tree boxes, display plinth, furniture and its planting band
+exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "aframe_patio.py"), encoding="utf-8").read(),
+             "aframe_patio.py", "exec"))
 
 
 # Linear planter along the glass, as long as the coffee table (55") and square to it: a charcoal fiberstone trough
@@ -5423,6 +5422,10 @@ cx = X_E + 40
 CAMS["section"] = (camera("Cam section bay 4", (cx, D / 2, RIDGE / 2 + 0.6), (0, D / 2, RIDGE / 2 + 0.6), 50,
                           ortho=max(19.0, (RIDGE + 2.0) * 4 / 3), clip=(cx - BAYS[3], 600)),
                    (int(ARGS.res * 0.75), int(ARGS.res * 0.75 * 3 / 4)), 0.3)
+
+camera("Cam patio axis", (XO - 0.5, D / 2 - 2.6, 1.6), (PATIO_R[0] - 4.0, D / 2 - 0.6, 1.0), 20)
+camera("Cam patio plinth", (PLX - 7.0, D / 2 - 4.4, 1.7), (PLX + 0.5, D / 2 + 0.3, 0.7), 24, level=False)
+camera("Cam patio lounge", (FX + 3.2, FY + 2.4, 1.6), (FX - 1.6, FY - 0.6, 0.4), 22, level=False)
 
 # ------------------------------------------------------------------ section labels (section view only)
 C_LBL = coll("Section labels")
