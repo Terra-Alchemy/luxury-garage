@@ -398,6 +398,8 @@ export class AframeViewer {
   setReflections(k: number) { this.reflections = k; for (const m of this.mats) m.envMapIntensity = k; this.render(); }
   setFlySpeed(v: number) { this.walker.flySpeed = v; }
   setWalkFov(deg: number) { this.walkFov = deg; if (this.mode !== 'orbit') { this.hfov = deg; this.applyFov(); this.render(); } }
+  /** Hold or let go of a walk/fly key (a KeyboardEvent code) from an on-screen button, for touch screens. */
+  press(code: string, down: boolean) { if (this.mode === 'orbit') return; this.walker.key(code, down); this.render(); }
   /** The doors, lifts and cars (null until the model is in, or if the bake has no rig). */
   get garage() { return this.rig; }
   static readonly FLY = FLY_SPEED;

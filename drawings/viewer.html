@@ -27,6 +27,13 @@ body{background:var(--ground);overflow:hidden;font:12px/1 Inter,Arial,Helvetica,
 #name{min-width:150px;gap:0;color:var(--green)}
 #name b{font-weight:600;letter-spacing:.06em;margin-right:8px}
 .sep{width:1px;height:18px;background:var(--edge);margin:0 4px}
+/* Phones and other touch screens: finger-sized buttons, clear of the home indicator */
+.bar button{touch-action:manipulation}
+@media (pointer:coarse),(max-width:600px){
+  .bar{bottom:max(12px,env(safe-area-inset-bottom));gap:4px;padding:5px;max-width:calc(100% - 16px)}
+  .bar button{height:44px;min-width:44px}
+  #name{min-width:0;padding:0 10px}
+}
 </style>
 </head>
 <body>
