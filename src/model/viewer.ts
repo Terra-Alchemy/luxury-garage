@@ -253,6 +253,18 @@ export class AframeViewer {
 
   render() { this.needs = true; }
 
+  /**
+   * The near plane follows the orbit distance: 5 cm close in, moving out as the camera backs away. The depth buffer
+   * spreads its 24 bits from near to far, mostly close to near, so with a fixed 5 cm the surfaces that lie a centimetre
+   * or two apart (paving on the ground, the FJ40's plinth on the paving, the roof's layers) fought from about
+   * 100 m out and flickered as the view moved. Walking and flying keep 5 cm.
+   */
+  private fitNear() {
+    const c = this.camera;
+    const near = this.mode === 'orbit' ? THREE.MathUtils.clamp(c.position.distanceTo(this.controls.target) * 0.005, 0.05, 2) : 0.05;
+    if (Math.abs(near - c.near) > 1e-4) { c.near = near; c.updateProjectionMatrix(); }
+  }
+
   private loop = () => {
     this.frame = requestAnimationFrame(this.loop);
     const dt = Math.min(this.clock.getDelta(), 0.1);
@@ -262,6 +274,7 @@ export class AframeViewer {
     if (this.rig?.update(dt)) moving = true;
     if (this.fire.update(dt, this.camera)) moving = true;
     if (this.needs || moving) {
+      this.fitNear();
       this.renderer.toneMappingExposure = this.exposure;
       this.renderer.render(this.scene, this.camera);
       this.needs = false;
