@@ -6,6 +6,11 @@ import * as THREE from 'three';
 // white-yellow root to an orange tip that fades out; a soft glow over the trough flickers with them. The rest of
 // the light is baked, so nothing else moves. It only draws while the fire is on screen and near, and holds still
 // for visitors who ask for reduced motion.
+//
+// The animation is off for now (ANIMATE): while it runs the viewer redraws the whole model every frame, which
+// an integrated GPU manages at about 10 fps (the viewer otherwise draws only when the view changes). The flames
+// stand still, shaped as at time 0.
+const ANIMATE = false;
 
 const NOISE = /* glsl */ `
 float flameN(float s, float t) {
@@ -96,7 +101,7 @@ export class Fire {
   update(dt: number, cam: THREE.Camera): boolean {
     // in development, window.__fireMotion = true shows it moving under reduced motion too
     const force = import.meta.env.DEV && (window as unknown as {__fireMotion?: boolean}).__fireMotion;
-    if (!this.meshes.length || (this.still.matches && !force)) return false;
+    if (!this.meshes.length || ((!ANIMATE || this.still.matches) && !force)) return false;
     this.frustum.setFromProjectionMatrix(this.pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
     if (!this.frustum.intersectsBox(this.box) || cam.position.distanceTo(this.box.getCenter(this.mid)) > 60) return false;
     this.time.value += dt;
