@@ -313,7 +313,7 @@ def principled(m):
 def kind(m):
     if not m or not m.use_nodes:
         return "const"
-    if m.name.startswith("Megascans"):
+    if m.name.startswith("Megascans") or m.get("cutout"):     # cutout: the Leaf trees' card atlases (leaf_cards.py)
         return "ms"
     nt = m.node_tree
     types = {n.type for n in nt.nodes}
@@ -639,6 +639,11 @@ for name in [n for n, k in MK.items() if k == "ms"]:
     m = bpy.data.materials[name]
     nt = m.node_tree
     texs = [n for n in nt.nodes if n.type == "TEX_IMAGE" and n.image]
+    if m.get("cutout"):                             # already flat colour and alpha: taken as it is
+        img = texs[0].image
+        MS_IMG[name] = (byte_image("ms " + name, pixels(img), alpha=True), None)
+        log("cutout", name, tuple(img.size))
+        continue
     def find(tag):
         return next((n.image for n in texs if tag in os.path.basename(n.image.filepath)), None)
     bc, op, nm = find("BaseColor"), find("Opacity"), find("Normal")
@@ -675,6 +680,27 @@ for name in [n for n, k in MK.items() if k == "ms"]:
         rgba[..., 3] = o_[..., 0]
     MS_IMG[name] = (byte_image("ms " + name, rgba, alpha=True), nm)
     log("megascans", name, rgba.shape[:2], "lift", g, "hue", hue)
+
+# The Leaf trees' cards (cutout) are lit per vertex, and a card's vertices are its corners, out in the clear part of
+# its picture. For the light bakes each card is solid where the bake itself samples it (a camera ray, in a bake) and
+# keeps its leaf's cut-out for every ray that crosses it (so the shade under a tree stays leafy); its colour is plain,
+# since a diffuse bake without colour came out black with the atlas as the colour. plain() remakes these materials
+# from MS_IMG for the web after the bakes.
+for name in [n for n, k in MK.items() if k == "ms"]:
+    m = bpy.data.materials[name]
+    if not m.get("cutout"):
+        continue
+    nt = m.node_tree
+    p = principled(m)
+    t = next(n for n in nt.nodes if n.type == "TEX_IMAGE")
+    for l in list(p.inputs["Base Color"].links):
+        nt.links.remove(l)
+    p.inputs["Base Color"].default_value = (0.3, 0.33, 0.25, 1)
+    lp = nt.nodes.new("ShaderNodeLightPath")
+    mx = nt.nodes.new("ShaderNodeMath"); mx.operation = "MAXIMUM"
+    nt.links.new(t.outputs["Alpha"], mx.inputs[0]); nt.links.new(lp.outputs["Is Camera Ray"], mx.inputs[1])
+    nt.links.new(mx.outputs[0], p.inputs["Alpha"])
+    log("cutout bake material", name)
 
 # ------------------------------------------------------------------ 4. lightmap UVs and atlases
 WEIGHT = {"Roof": 0.45, "Ceiling backing": 0.3, "Apron": 0.45, "Apron border": 0.45, "Patio": 0.45,
