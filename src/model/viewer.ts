@@ -168,7 +168,7 @@ export class AframeViewer {
         if (mu.foliage) { m.alphaTest = 0.5; m.transparent = false; m.side = THREE.DoubleSide; m.alphaToCoverage = true; }
         if (mu.glass || ud.glass) { m.transparent = true; m.depthWrite = false; m.side = THREE.DoubleSide; m.roughness = 0.03; m.metalness = 0; }
         if (m.map) m.map.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
-        const lit = lmKey || vIrr, valb = !!mu.valb && !!g.attributes._alb, vemit = !!mu.vemit;
+        const lit = lmKey || vIrr, valb = !!mu.valb && !!g.attributes._alb, vemit = !!mu.vemit, cut = !!mu.foliage && !!m.map;
         if (lmKey) { m.lightMap = lms.get(lmKey)!; m.lightMapIntensity = meta.lightmaps[lmKey].scale * Math.PI; }
         m.onBeforeCompile = sh => {
           if (vIrr || valb) {
@@ -180,11 +180,15 @@ export class AframeViewer {
           }
           if (valb) sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n${vemit ? '' : 'diffuseColor.rgb *= vAlb;'}`);
           if (vemit) sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance = vAlb;');
+          // A cut-out picture's smaller mip levels average its clear ground into the leaves, so at a distance the
+          // alpha falls under the cut and the foliage thins to sky. Lift the alpha with the mip level to keep it whole.
+          if (cut) sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+  { vec2 t = vMapUv * vec2(textureSize(map, 0)); diffuseColor.a *= 1.0 + 0.25 * max(0.0, 0.5 * log2(max(dot(dFdx(t), dFdx(t)), dot(dFdy(t), dFdy(t))))); }`);
           if (gain) { sh.uniforms.uGain = gain; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uGain;'); }
           sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_maps>', (lit ? SPEC_ONLY : THREE.ShaderChunk.lights_fragment_maps)
             + (vIrr ? `\n#if defined( RE_IndirectDiffuse )\n irradiance += vIrr * PI${gain ? ' * uGain' : ''};\n#endif\n` : ''));
         };
-        m.customProgramCacheKey = () => key.split('|')[1] + (valb ? 'a' : '') + (vemit ? 'e' : '') + (lit ? 'L' : '') + (gain ? 'g' : '');
+        m.customProgramCacheKey = () => key.split('|')[1] + (valb ? 'a' : '') + (vemit ? 'e' : '') + (lit ? 'L' : '') + (gain ? 'g' : '') + (cut ? 'c' : '');
         cache.set(key, m);
         this.mats.push(m);
       }

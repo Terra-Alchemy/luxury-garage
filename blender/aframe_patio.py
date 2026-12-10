@@ -10,13 +10,15 @@
 # the axis walk runs on through the band as stepping stones lit by low bollards.
 #
 # The plants are from the Leaf library (Codex/Leaf/Plants), thinned for the web: foliage keeps a fraction of its
-# leaves or blades, the bodies and wood are decimated; one mesh per plant kind, shared by every copy.
+# leaves or blades, the bodies and wood are decimated; one mesh per plant kind, shared by every copy. The two trees
+# keep every leaf, each as one textured card (blender/leaf_cards.py).
 # The FJ40 is "1976 Toyota Land Cruiser FJ40" by tonielpro520 (Sketchfab), CC-BY-4.0; it lives with the other
 # downloaded models in exports/aframe/models/fj40 (not in git).
 import numpy as np
 
 LEAF_LIB = os.environ.get("LEAF_LIB", r"C:\Users\jerem\Documents\Codex\Leaf\Plants")
 FJ40_GLTF = os.path.join(ROOT, "exports", "aframe", "models", "fj40", "scene.gltf")
+exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "leaf_cards.py"), encoding="utf-8").read(), "leaf_cards.py", "exec"))
 
 PX0, PX1, PY0, PY1 = PATIO_R
 CY = D / 2                                           # the gable's centre line, the axis out to the garden
@@ -305,10 +307,10 @@ def _realized(o, keep_pts=1.0, grow=1.0, seed=1):
 
 # per plant: object-name keyword -> (keep fraction of loose parts, grow, triangle target per object) or None to drop
 THIN = {
-    # the two trees keep whole leaf clusters, undecimated (about 1.5M and 1.1M triangles): heavy, but decimating
-    # leaves shrinks them to a bare canopy; leaf cards would do it for less
-    "OT01_M": {"Wood": (1, 1, 22000), "Crotch": (1, 1, 14000), "Leaves": ("pts", 0.12, 1.6, None)},
-    "PLANT": {"Wood": (1, 1, 24000), "Crotch": (1, 1, 9000), "Leaves": ("pts", 0.07, 1.6, None)},
+    # the two trees: every leaf as one card (51,591 and 66,099 cards, 103k and 132k triangles); realized leaves
+    # were 1.5M and 1.1M triangles at a tenth of the leaves, too heavy for a phone
+    "OT01_M": {"Wood": (1, 1, 22000), "Crotch": (1, 1, 14000), "Leaves": ("cards",)},
+    "PLANT": {"Wood": (1, 1, 24000), "Crotch": (1, 1, 9000), "Leaves": ("cards",)},
     "EG01_M": {"Body": (1, 1, 2200), "CrownWool": (1, 1, 300), "Areoles": None, "Spines": None},
     "MR01_M": {"Leaves": (0.07, 1.0, 4500), "Inflorescences": (0.06, 1.0, 1100)},
     "NT01_S": {"Leaves": (0.12, 1.0, 2900), "Inflorescences": (0.1, 1.0, 1000)},
@@ -342,7 +344,9 @@ def leaf_proxy(asset, cname):
         rule = next((r for k, r in rules.items() if k in o.name), (1, 1, None))
         if rule is None:
             continue
-        if rule[0] == "pts":
+        if rule[0] == "cards":
+            me = leaf_cards(o, seed=7 + i); tgt = None
+        elif rule[0] == "pts":
             me = _realized(o, rule[1], rule[2], seed=7 + i); tgt = rule[3]
         else:
             keep, grow, tgt = rule
