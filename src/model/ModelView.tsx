@@ -4,6 +4,7 @@ import Garage from './Garage.tsx';
 import {FLY_SPEED} from './walk.ts';
 import Minimap, {MapPanel} from './Minimap.tsx';
 import type {Layout} from '../layout.ts';
+import {loadHidden, loadSaved, NAME_MAX, newId, nextName, storeHidden, storeSaved, type SavedView} from './views.ts';
 
 const FT = 0.3048;
 const MAX_CUT = 32;
@@ -13,6 +14,10 @@ const ftIn = (m: number) => { const i = Math.round(m / 0.0254); return `${Math.f
 const TOUR = ['gable 3-4', 'gable elevation', 'long side', 'doors', 'lounge', 'lounge interior', 'glass run', 'linear planter', 'coffee table',
   'chair 3/4', 'library', 'kitchen', 'bays interior', 'lift', 'work zone', 'storage wall', 'olive', 'skylight roof', 'door ram'];
 const label = (n: string) => n.charAt(0).toUpperCase() + n.slice(1);
+// A saved view's place in the menu's order: its id, kept apart from the built-in views' names.
+const savedKey = (v: SavedView) => `saved:${v.id}`;
+const TRASH = <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2.5 4.5h11M6.5 4.5v-2h3v2M4 4.5l.6 8.6a1 1 0 0 0 1 .9h4.8a1 1 0 0 0 1-.9l.6-8.6M6.7 7.2v4M9.3 7.2v4" /></svg>;
+const EYE = 'M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8Z';
 // The cars, the patio's FJ40 and the laptop are downloaded models (CC BY 4.0), repainted in Blender: credited as their licence asks.
 const CREDITS: [string, string, string][] = [
   ['Porsche 911 GT3 (992)', 'sohyalebret', 'https://sketchfab.com/3d-models/porsche-911-gt3-2022-39df8be273464c6980171f5758bfde97'],
@@ -33,14 +38,19 @@ const PAD: [string, string, string, string][] = [
 const RISE: [string, string, string, string][] = [['KeyE', 'rise', 'Up', 'M3 3h10M8 13V6M5 9l3-3 3 3'], ['KeyQ', 'sink', 'Down', 'M3 13h10M8 3v7M5 7l3 3 3-3']];
 const icon = (d: string) => <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
 
-type Props = {layout: Layout; max: boolean; onMax: (on: boolean) => void; split: boolean; foldMode: FoldMode; onFoldMode: (m: FoldMode) => void};
+type Props = {layout: Layout; max: boolean; onMax: (on: boolean) => void; split: boolean; foldMode: FoldMode; onFoldMode: (m: FoldMode) => void;
+  bare: boolean; onBare: (on: boolean) => void};
 
 // The 3D view and its controls: a views menu at the bottom left (the cameras from the Blender
 // study, with the model credits), and navigation, level cut and display settings centred below.
 // In a view narrower than 900 px or lower than 500 px (a phone, either way up, or a foldable's
 // screen) they gather into one dock along the bottom, in one row or two, with finger-sized buttons,
 // and the menus open above it. On a foldable's inside screen held upright the plan can take the lower half (split).
-export default function ModelView({layout, max, onMax, split, foldMode, onFoldMode}: Props) {
+//
+// The views menu is the visitor's to edit: "Save this view" keeps the camera on screen under a name,
+// and each view but Overview has a bin, which asks before it deletes (views.ts keeps both in the browser).
+// "bare" hides every control for a clean look at the model; a button that fades while the pointer is still, or H, brings them back.
+export default function ModelView({layout, max, onMax, split, foldMode, onFoldMode, bare, onBare}: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<HTMLDivElement>(null);
@@ -60,6 +70,11 @@ export default function ModelView({layout, max, onMax, split, foldMode, onFoldMo
   const [current, setCurrent] = useState('Overview');
   const [menu, setMenu] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const [saved, setSaved] = useState<SavedView[]>(loadSaved);
+  const [gone, setGone] = useState<string[]>(loadHidden); // built-in views the visitor deleted
+  const [ask, setAsk] = useState(''); // the view whose delete is waiting for a yes
+  const [naming, setNaming] = useState<string | null>(null); // the name being typed for a view to save
+  const [peek, setPeek] = useState(false); // with the interface hidden: its way back is showing
 
   useEffect(() => {
     const e = new AframeViewer(hostRef.current!, setSnap);
@@ -77,15 +92,47 @@ export default function ModelView({layout, max, onMax, split, foldMode, onFoldMo
     document.addEventListener('fullscreenchange', onFull);
     return () => document.removeEventListener('fullscreenchange', onFull);
   }, []);
-  // The views menu closes on a click outside it or on Esc.
+  // The views menu closes on a click outside it or on Esc (which first backs out of a delete or a name half typed).
   useEffect(() => {
-    if (!menu) return;
+    if (!menu) { setAsk(''); setNaming(null); return; }
     const onDown = (e: PointerEvent) => { if (!menuRef.current?.contains(e.target as Node)) setMenu(false); };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenu(false); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (ask || naming !== null) { setAsk(''); setNaming(null); } else setMenu(false);
+    };
     document.addEventListener('pointerdown', onDown);
     document.addEventListener('keydown', onKey);
     return () => { document.removeEventListener('pointerdown', onDown); document.removeEventListener('keydown', onKey); };
-  }, [menu]);
+  }, [menu, ask, naming]);
+  const hide = (on: boolean) => { if (on) { setMenu(false); setSettings(false); setCars(false); } onBare(on); };
+  // H hides the interface and brings it back; Esc brings it back too. Not while typing, nor behind the sheets.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || !rootRef.current?.getClientRects().length) return;
+      const t = e.target;
+      if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement) return;
+      if (e.code === 'KeyH') hide(!bare); else if (e.code === 'Escape' && bare) hide(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+  // With the interface hidden, the button that brings it back shows for a moment, then fades: a
+  // mouse moving (not dragging the model round) or a tap shows it again.
+  useEffect(() => {
+    if (!bare) return;
+    const root = rootRef.current!;
+    let timer = 0, sx = 0, sy = 0;
+    const show = () => { setPeek(true); clearTimeout(timer); timer = window.setTimeout(() => setPeek(false), 2600); };
+    const onMove = (e: PointerEvent) => { if (e.pointerType === 'mouse' && e.buttons === 0) show(); };
+    const onDown = (e: PointerEvent) => { sx = e.clientX; sy = e.clientY; };
+    const onUp = (e: PointerEvent) => { if (Math.hypot(e.clientX - sx, e.clientY - sy) < 8) show(); };
+    show();
+    root.addEventListener('pointermove', onMove); root.addEventListener('pointerdown', onDown); root.addEventListener('pointerup', onUp);
+    return () => {
+      clearTimeout(timer); setPeek(false);
+      root.removeEventListener('pointermove', onMove); root.removeEventListener('pointerdown', onDown); root.removeEventListener('pointerup', onUp);
+    };
+  }, [bare]);
   // The size of the view itself (less than the page in the split layout), for the dock.
   useEffect(() => {
     const el = viewRef.current!;
@@ -105,6 +152,8 @@ export default function ModelView({layout, max, onMax, split, foldMode, onFoldMo
   const compact = box.w > 0 && (box.w < 900 || box.h < 500);
   // one row needs about 820 px; under that, or with the view upright, the dock takes two
   const narrow = compact && (box.w < 820 || box.h > box.w);
+  // a phone upright has no room in the dock for one more button: there "Hide interface" sits in the display settings
+  const tight = narrow && box.w < 480;
   // the foldable upright has the layout switch in place of the plan's: there the corner plan always shows
   const foldUp = layout.device === 'fold' && layout.portrait;
   const mapW = compact && (box.w < 720 || box.h < 560) ? 160 : 260;
@@ -116,24 +165,63 @@ export default function ModelView({layout, max, onMax, split, foldMode, onFoldMo
 
   const mode = snap?.mode ?? 'orbit';
   useEffect(() => setHeld(''), [mode]);
-  const view = (name: string) => {
-    if (name === 'Plan' && cut >= MAX_CUT) setCut(5);
-    else if (name !== 'Plan' && cut < MAX_CUT) setCut(MAX_CUT);
-    setCurrent(name);
+  // A view by its key: a built-in view's name, or a saved view's id. A saved view brings its level cut with it.
+  const view = (key: string) => {
+    const mine = saved.find(v => savedKey(v) === key);
+    if (mine) setCut(Math.min(Math.max(mine.cut, 1), MAX_CUT));
+    else if (key === 'Plan' && cut >= MAX_CUT) setCut(5);
+    else if (key !== 'Plan' && cut < MAX_CUT) setCut(MAX_CUT);
+    setCurrent(key);
     setMenu(false);
-    eng.current?.view(name);
+    eng.current?.view(mine ?? key);
   };
   const keys = mode === 'walk'
     ? ['W A S D walk', 'Shift run', 'F fly', 'Drag to look', 'Esc exit']
     : ['W A S D fly', 'E / Q up and down', 'Shift fast', 'F walk', 'Drag to look', 'Esc exit'];
   const cams = snap?.cameras ?? [];
-  const tour = TOUR.map(n => cams.find(c => c.name === n)).filter(c => !!c);
-  const rest = cams.filter(c => !TOUR.includes(c.name));
-  const order = ['Overview', 'Plan', ...tour.map(c => c.name), ...rest.map(c => c.name)];
-  const step = (d: number) => { const i = order.indexOf(current); view(order[(i + d + order.length) % order.length]); };
-  const item = (n: string) => <button key={n} type="button" role="menuitemradio" aria-checked={current === n} className={current === n ? 'on' : ''} onClick={() => view(n)}>{label(n)}</button>;
+  const kept = (n: string) => !gone.includes(n);
+  const top = ['Overview', 'Plan'].filter(kept);
+  const tour = TOUR.map(n => cams.find(c => c.name === n)).filter(c => !!c).filter(c => kept(c.name));
+  const rest = cams.filter(c => !TOUR.includes(c.name) && kept(c.name));
+  const order = [...top, ...saved.map(savedKey), ...tour.map(c => c.name), ...rest.map(c => c.name)];
+  // after the view on screen is deleted there is no current one: step from the ends
+  const step = (d: number) => { const i = order.indexOf(current); view(order[i < 0 ? (d > 0 ? 0 : order.length - 1) : (i + d + order.length) % order.length]); };
+  const nameOf = (key: string) => saved.find(v => savedKey(v) === key)?.name ?? label(key);
+  // deleted built-in views that this model still has, to offer back
+  const lost = gone.filter(n => n === 'Plan' || cams.some(c => c.name === n));
+  const remove = (key: string) => {
+    if (saved.some(v => savedKey(v) === key)) { const next = saved.filter(v => savedKey(v) !== key); setSaved(next); storeSaved(next); }
+    else { const next = [...gone.filter(n => n !== key), key]; setGone(next); storeHidden(next); }
+    if (current === key) setCurrent('');
+    setAsk('');
+  };
+  const restore = () => { setGone([]); storeHidden([]); };
+  const save = () => {
+    const name = (naming ?? '').trim().slice(0, NAME_MAX), e = eng.current;
+    if (!name || !e) return;
+    // walking shows the whole building whatever the cut is set to, so that is what is saved
+    const v: SavedView = {...e.pose(), id: newId(), name, cut: mode === 'walk' ? MAX_CUT : cut};
+    const next = [...saved, v];
+    setSaved(next); storeSaved(next);
+    setCurrent(savedKey(v)); setNaming(null);
+  };
+  // One line of the menu: the view, and its bin (Overview, the way home, has none). The bin asks first, in the line itself.
+  const item = (key: string) => {
+    const name = nameOf(key);
+    if (ask === key) return <div key={key} className="md-menu-ask" role="group" aria-label={`Delete ${name}?`}>
+      <span>Delete “{name}”?</span>
+      <div>
+        <button type="button" className="md-menu-no" onClick={() => setAsk('')}>Cancel</button>
+        <button type="button" className="md-menu-yes" autoFocus onClick={() => remove(key)}>Delete</button>
+      </div>
+    </div>;
+    return <div key={key} className="md-menu-row">
+      <button type="button" role="menuitemradio" aria-checked={current === key} className={current === key ? 'on' : ''} onClick={() => view(key)}>{name}</button>
+      {key !== 'Overview' && <button type="button" className="md-menu-del" aria-label={`Delete ${name}`} title="Delete this view" onClick={() => { setAsk(key); setNaming(null); }}>{TRASH}</button>}
+    </div>;
+  };
 
-  const cls = ['md', compact && 'compact', narrow && 'narrow', layout.touch && 'touch'].filter(Boolean).join(' ');
+  const cls = ['md', compact && 'compact', narrow && 'narrow', layout.touch && 'touch', bare && 'bare'].filter(Boolean).join(' ');
   const touchPad = layout.touch && mode !== 'orbit' && snap?.ready;
 
   return <div className={split ? 'md-wrap split' : 'md-wrap'} ref={rootRef}>
@@ -151,7 +239,12 @@ export default function ModelView({layout, max, onMax, split, foldMode, onFoldMo
         : <><span>Loading the model</span><i><b style={{width: `${Math.round(snap.loaded * 100)}%`}} /></i><em>{Math.round(snap.loaded * 100)}%</em></>}
     </div>}
 
-    {snap?.plan && !split && box.w > 0 && <Minimap viewer={eng.current} plan={snap.plan} width={mapW} hidden={!(mapOn || foldUp) || (current === 'Plan' && mode === 'orbit')} />}
+    {snap?.plan && !split && box.w > 0 && <Minimap viewer={eng.current} plan={snap.plan} width={mapW} hidden={bare || !(mapOn || foldUp) || (current === 'Plan' && mode === 'orbit')} />}
+
+    {bare && <button type="button" className={peek ? 'md-show peek' : 'md-show'} onClick={() => hide(false)} aria-label="Show the interface">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={EYE} /><circle cx="8" cy="8" r="2" /></svg>
+      <span>Show interface</span>{!layout.touch && <kbd>H</kbd>}
+    </button>}
 
     <div className="md-dock">
     <div className="md-views" ref={menuRef} role="group" aria-label="Views">
@@ -160,7 +253,7 @@ export default function ModelView({layout, max, onMax, split, foldMode, onFoldMo
       </button>
       <button type="button" className={menu ? 'md-views-btn on' : 'md-views-btn'} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(o => !o)} title="Choose a view">
         <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round"><path d="M1.5 5.5h2.2l1.3-2h6l1.3 2h2.2v8h-13z" /><circle cx="8" cy="9.2" r="2.4" /></svg>
-        <span>{label(current)}</span>
+        <span>{current ? nameOf(current) : 'Views'}</span>
         <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M2 6.5 5 3.5l3 3" /></svg>
       </button>
       <button type="button" className="md-step" aria-label="Next view" title="Next view" onClick={() => step(1)}>
@@ -168,13 +261,33 @@ export default function ModelView({layout, max, onMax, split, foldMode, onFoldMo
       </button>
       {menu && <div className="md-menu" role="menu" aria-label="Views">
         <div className="md-menu-list">
-          <div className="md-menu-group">{['Overview', 'Plan'].map(item)}</div>
-          <span className="md-menu-label">Walk-through</span>
-          <div className="md-menu-group">{tour.map(c => item(c.name))}</div>
+          <div className="md-menu-group">{top.map(item)}</div>
+          {saved.length > 0 && <>
+            <span className="md-menu-label">Saved</span>
+            <div className="md-menu-group">{saved.map(v => item(savedKey(v)))}</div>
+          </>}
+          {tour.length > 0 && <>
+            <span className="md-menu-label">Walk-through</span>
+            <div className="md-menu-group">{tour.map(c => item(c.name))}</div>
+          </>}
           {rest.length > 0 && <>
             <span className="md-menu-label">More</span>
             <div className="md-menu-group">{rest.map(c => item(c.name))}</div>
           </>}
+        </div>
+        <div className="md-menu-save">
+          {naming === null
+            ? <button type="button" className="md-menu-add" disabled={!snap?.ready} onClick={() => { setNaming(nextName(saved.map(v => v.name))); setAsk(''); }}>
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>
+              <span>Save this view</span>
+            </button>
+            : <form onSubmit={e => { e.preventDefault(); save(); }}>
+              <input type="text" autoFocus value={naming} maxLength={NAME_MAX} placeholder="Name this view" aria-label="Name for this view" autoComplete="off" enterKeyHint="done"
+                onChange={e => setNaming(e.target.value)} onFocus={e => e.currentTarget.select()} />
+              <button type="submit" className="md-menu-yes" disabled={!naming.trim()}>Save</button>
+              <button type="button" className="md-menu-no" onClick={() => setNaming(null)}>Cancel</button>
+            </form>}
+          {lost.length > 0 && naming === null && <button type="button" className="md-menu-restore" onClick={restore}>Bring back {lost.length} deleted {lost.length === 1 ? 'view' : 'views'}</button>}
         </div>
         <details className="md-menu-credits">
           <summary>Credits</summary>
@@ -209,6 +322,9 @@ export default function ModelView({layout, max, onMax, split, foldMode, onFoldMo
           : compact && snap?.plan && <button type="button" className={mapOn ? 'on' : ''} aria-pressed={mapOn} aria-label={mapOn ? 'Hide the plan' : 'Show the plan'} title={mapOn ? 'Hide the plan' : 'Show the plan'} onClick={() => setMapOn(o => !o)}>
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round"><path d="M1.5 3.5 5.5 2l5 1.5 4-1.5v10.5l-4 1.5-5-1.5-4 1.5z" /><path d="M5.5 2v10.5M10.5 3.5V14" /></svg>
           </button>}
+        {!tight && <button type="button" aria-label="Hide the interface" title={layout.touch ? 'Hide the interface' : 'Hide the interface (H)'} onClick={() => hide(true)}>
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"><path d={EYE} /><circle cx="8" cy="8" r="2" /><path d="M2.5 2.5l11 11" /></svg>
+        </button>}
         <button type="button" className={fullOn ? 'on' : ''} aria-pressed={fullOn} aria-label={fullOn ? 'Exit full screen' : 'Full screen'} title={fullOn ? (nativeFull ? 'Exit full screen (Esc)' : 'Exit full screen') : 'Full screen'} onClick={toggleFull}>
           {fullOn
             ? <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"><path d="M6 2v4H2M10 2v4h4M6 14v-4H2M10 14v-4h4" /></svg>
@@ -238,6 +354,10 @@ export default function ModelView({layout, max, onMax, split, foldMode, onFoldMo
             <span>Walk view <b>{walkFov}°</b></span>
             <input type="range" min={60} max={120} step={5} value={walkFov} onChange={e => setWalkFov(Number(e.target.value))} aria-label="Walk and fly field of view" />
           </label>
+          {tight && <button type="button" className="md-pop-btn" onClick={() => hide(true)}>
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={EYE} /><circle cx="8" cy="8" r="2" /><path d="M2.5 2.5l11 11" /></svg>
+            <span>Hide interface</span>
+          </button>}
         </div>}
       </div>
     </div>
