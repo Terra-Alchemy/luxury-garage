@@ -1,0 +1,16 @@
+# Cloudflare Pages: the built site (dist/) and one function, functions/api/views.ts, which keeps the
+# views menu's shared list. GitHub Actions deploys it (.github/workflows/deploy.yml), never this computer.
+name = "luxury-garage"
+pages_build_output_dir = "./dist"
+compatibility_date = "2025-10-01"
+
+# The live site's views.
+[[kv_namespaces]]
+binding = "VIEWS"
+id = "136fbdd8537048c7a37f7793987cec94"
+
+# Pull request previews keep their own, so trying a preview never changes the live list.
+[env.preview]
+[[env.preview.kv_namespaces]]
+binding = "VIEWS"
+id = "9ce48c0aa79b4e3885f9a1040c33dde9"

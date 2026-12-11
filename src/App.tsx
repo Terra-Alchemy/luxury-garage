@@ -20,12 +20,16 @@ const FOLD_KEY = 'garage.fold';
 // "max" gives the model the whole page: the site header steps aside and the tabs float over the view.
 // It is the full screen of a phone whose browser has no Fullscreen API (iPhone Safari), and on a
 // foldable's inside screen it is where the model starts, again at every turn of the phone.
+//
+// "bare" hides the interface altogether (the header, the tabs and every control over the model),
+// for a clean look at the model: the model's own button, or H, brings it back.
 export default function App() {
   const [tab, setTab] = useState<Tab>(fromHash);
   const [sheetsOpened, setSheetsOpened] = useState(tab === 'sheets');
   const frame = useRef<HTMLIFrameElement>(null);
   const layout = useLayout();
   const [max, setMax] = useState(layout.device === 'fold');
+  const [bare, setBare] = useState(false);
   const [foldMode, setFoldMode] = useState<FoldMode>(() => (localStorage.getItem(FOLD_KEY) === 'split' ? 'split' : 'full'));
   const wasFold = useRef(layout.device === 'fold');
 
@@ -61,18 +65,19 @@ export default function App() {
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 9h18M9 9v11"/></svg>)}
   </nav>;
   const maxed = max && tab === 'model';
+  const clean = bare && tab === 'model';
   const split = layout.device === 'fold' && layout.portrait && foldMode === 'split';
 
-  return <div className={maxed ? 'app max' : 'app'} data-device={layout.device}>
-    <header className="site-header" hidden={maxed}>
+  return <div className={maxed || clean ? 'app max' : 'app'} data-device={layout.device}>
+    <header className="site-header" hidden={maxed || clean}>
       <div className="brand"><span className="kicker">A-frame garage · Concept</span><strong>Collector's Garage</strong></div>
       {tabs('tabs')}
       <div className="meta"><span>A-frame · glass gable · lounge, library and planting</span><small>5 Porsches · lifts · light baked in Cycles</small></div>
     </header>
     <main className="panes">
       <section className="pane" hidden={tab !== 'model'} aria-label="3D model">
-        {maxed && tabs('tabs tabs-float')}
-        <ModelView layout={layout} max={max} onMax={setMax} split={split} foldMode={foldMode} onFoldMode={chooseFold} />
+        {maxed && !clean && tabs('tabs tabs-float')}
+        <ModelView layout={layout} max={max} onMax={setMax} split={split && !bare} foldMode={foldMode} onFoldMode={chooseFold} bare={bare} onBare={setBare} />
       </section>
       <section className="pane scroll" hidden={tab !== 'renderings'} aria-label="Architectural renderings">
         <RenderingsView active={tab === 'renderings'} />

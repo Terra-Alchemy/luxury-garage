@@ -18,6 +18,8 @@ import {Fire} from './fire.ts';
 
 export type Mode = 'orbit' | 'walk' | 'fly';
 export type Cam = {name: string; pos: number[]; target: number[]; hfov: number | null; ortho: number | null};
+/** A camera to come back to: where it stands, what it looks at, and how wide it sees (degrees across). */
+export type Pose = {pos: number[]; target: number[]; hfov: number};
 type Lightmap = {file: string; scale: number; size: number};
 type Meta = {models: string[]; samples: number; atlas: number; lightmaps: Record<string, Lightmap>; sun: number[]; cameras: Cam[]; built: string; rig?: RigMeta};
 /** The floor plan for the corner map: a picture of the model cut at hand height, and the ground it covers (x across, z down). */
@@ -32,6 +34,7 @@ const SKY = new THREE.Color().setRGB(0.66, 0.74, 0.84, THREE.LinearSRGBColorSpac
 const PLAN_CUT = 1.52; // m, as the Plan cut (5 ft)
 const PLAN_PX = 900; // the plan picture's longer side, in pixels
 const INK = new THREE.Color('#263a33');
+const MAX_POLAR = Math.PI * 0.495; // orbiting stops just short of level with what it looks at
 
 /** The fragment light chunk without three's diffuse image-based light: the bake is the diffuse light. */
 const SPEC_ONLY = THREE.ShaderChunk.lights_fragment_maps.replace(/iblIrradiance \+= getIBLIrradiance\( geometryNormal \);/, '');
@@ -79,7 +82,7 @@ export class AframeViewer {
 
     this.controls = new OrbitControls(this.camera, r.domElement);
     this.controls.enableDamping = true;
-    this.controls.maxPolarAngle = Math.PI * 0.495;
+    this.controls.maxPolarAngle = MAX_POLAR;
     this.controls.addEventListener('change', () => this.render());
     this.walker = new Walker(() => this.bvh, () => this.rig?.colliders() ?? []);
 
@@ -349,13 +352,30 @@ export class AframeViewer {
     return {url: out.toDataURL('image/webp', 0.9), x0, z0, x1, z1};
   }
 
-  /** A named Blender camera, or 'Overview' (outside, from the south-west) or 'Plan' (from above). */
-  view(name: string) {
+  /** Where the camera is now, to save. Walking or flying it orbits nothing, so it looks at a point 4 m ahead. */
+  pose(): Pose {
+    const c = this.camera;
+    const t = this.mode === 'orbit' ? this.controls.target : c.getWorldDirection(new THREE.Vector3()).multiplyScalar(4).add(c.position);
+    const mm = (v: THREE.Vector3) => v.toArray().map(n => Math.round(n * 1000) / 1000);
+    return {pos: mm(c.position), target: mm(t), hfov: Math.round(this.hfov * 10) / 10};
+  }
+
+  /** A named Blender camera, 'Overview' (outside, from the south-west), 'Plan' (from above), or a saved pose. */
+  view(v: string | Pose) {
     this.setMode('orbit');
     const c = this.camera, ctl = this.controls, cen = this.center;
-    const cam = this.meta?.cameras.find(x => x.name === name);
+    const name = typeof v === 'string' ? v : '';
+    const cam = typeof v === 'string' ? this.meta?.cameras.find(x => x.name === v) : v;
+    ctl.maxPolarAngle = MAX_POLAR;
+    // drop what is left of the last drag's glide, or it carries the camera on past the view
+    ctl.enableDamping = false; ctl.update(); ctl.enableDamping = true;
     if (cam && cam.hfov) {
       c.position.fromArray(cam.pos); ctl.target.fromArray(cam.target); this.hfov = cam.hfov;
+      // A pose saved while looking up (flying, or from the floor) sits under what it looks at: let the orbit reach it.
+      if (typeof v !== 'string') {
+        const d = c.position.clone().sub(ctl.target);
+        if (d.lengthSq() > 0) ctl.maxPolarAngle = Math.max(MAX_POLAR, Math.min(d.angleTo(c.up) + 1e-3, Math.PI - 0.01));
+      }
     } else if (name === 'Plan') {
       c.position.set(cen.x, 42, cen.z + 0.01); ctl.target.set(cen.x, 0, cen.z); this.hfov = 50;
     } else {

@@ -223,6 +223,49 @@ input.sw:checked::after{left:14px}
 .md-mappanel-fit{flex:1;min-height:0;display:grid;place-items:center}
 .md-map.panel{position:relative;right:auto;top:auto;bottom:auto;transform:none}
 
+/* ---- The views menu: a bin on each view (it asks first), and "Save this view" ------------- */
+/* one column no wider than the menu, whatever a line holds */
+.md-menu-list,.md-menu-group{grid-template-columns:minmax(0,1fr)}
+.md-menu-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:1px}
+.md-menu-row>button:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.md-menu .md-menu-del{display:grid;place-items:center;width:28px;height:28px;padding:0;color:#a3ad97}
+.md-menu .md-menu-del:hover{background:#f6e7e1;color:#a2452d}
+.md-menu-ask{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:4px;padding:3px 3px 3px 10px;border-radius:7px;background:#f6ece6;font-size:12px;color:#7a3a28}
+.md-menu-ask div{display:flex;gap:4px}
+.md-menu-ask span{flex:1 1 auto;min-width:0;max-width:100%;padding:4px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.md-menu .md-menu-yes,.md-menu .md-menu-no{padding:5px 9px;font-size:11.5px;font-weight:600;text-align:center}
+.md-menu .md-menu-no{color:#5f7457}
+.md-menu .md-menu-no:hover{background:#ffffffb0;color:var(--green)}
+.md-menu-ask .md-menu-yes,.md-menu-ask .md-menu-yes:hover{background:#a2452d;color:#fff}
+.md-menu-ask .md-menu-yes:hover{background:#8a3923}
+.md-menu-save{flex:none;display:grid;gap:2px;padding:6px;border-top:1px solid #e3e8da}
+.md-menu .md-menu-add{display:flex;align-items:center;gap:8px;color:var(--green);font-weight:600}
+.md-menu-save form{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:4px}
+.md-menu-save input{min-width:0;height:30px;padding:0 9px;border:1px solid #cfd8c0;border-radius:7px;background:#fff;font-size:12px}
+.md-menu-save .md-menu-yes,.md-menu-save .md-menu-yes:hover{background:var(--green);color:#f4f6ee}
+.md-menu-save .md-menu-yes:hover:not(:disabled){background:#1b3f32}
+.md-menu .md-menu-unlock{color:#6d7f63;font-weight:500}
+.md-menu-links{display:flex;justify-content:space-between;align-items:center}
+.md-menu .md-menu-links button{display:flex;align-items:center;gap:5px;font-size:11px;color:#7d8a72}
+.md-menu-note{margin:2px 10px 4px;font-size:11px;color:#a2452d}
+.md.compact .md-menu .md-menu-del{width:44px;height:44px;padding:0}
+.md.compact .md-menu .md-menu-yes,.md.compact .md-menu .md-menu-no{padding:10px 12px;font-size:13px}
+.md.compact .md-menu .md-menu-links button{font-size:12.5px}
+.md.compact .md-menu-note{font-size:12.5px}
+.md.compact .md-menu-ask{font-size:14px}
+/* 16 px: a phone's browser zooms the page in on a smaller field */
+.md.compact .md-menu-save input{height:44px;font-size:16px}
+.md-pop-btn{display:flex;align-items:center;justify-content:center;gap:8px;height:44px;border-radius:9px;border:1px solid #d3ddc4;background:#fff;color:#4b6747;font-size:13px}
+
+/* ---- Interface hidden: the model alone, and a way back that fades while the pointer is still ---- */
+.md.bare .md-dock,.md.bare .md-keys,.md.bare .md-pad,.md.bare .md-map{display:none}
+.md.bare .md-canvas{bottom:0}
+.md-show{position:absolute;z-index:6;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:center;gap:8px;height:34px;padding:0 14px;
+  border-radius:99px;background:#16302ad9;color:#e9f0dd;font-size:11.5px;white-space:nowrap;backdrop-filter:blur(6px);opacity:0;pointer-events:none;transition:opacity .35s}
+.md-show.peek,.md-show:focus-visible{opacity:1;pointer-events:auto}
+.md-show kbd{font:600 10px/1 var(--sans);padding:3px 5px;border-radius:4px;background:#ffffff26}
+.md.touch .md-show{height:44px;padding:0 18px;font-size:13px}
+
 /* ---- Renderings gallery & lightbox ---------------------------------------- */
 .rn-wrap{min-height:100%;background:var(--paper);padding:clamp(24px,4vw,44px) max(clamp(16px,3.5vw,44px),env(safe-area-inset-right)) max(56px,env(safe-area-inset-bottom)) max(clamp(16px,3.5vw,44px),env(safe-area-inset-left))}
 .rn-inner{max-width:1320px;margin:0 auto;display:grid;gap:24px}
