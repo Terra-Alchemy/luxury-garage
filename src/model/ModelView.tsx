@@ -4,7 +4,7 @@ import Garage from './Garage.tsx';
 import {FLY_SPEED} from './walk.ts';
 import Minimap, {MapPanel} from './Minimap.tsx';
 import type {Layout} from '../layout.ts';
-import {loadHidden, loadSaved, NAME_MAX, newId, nextName, storeHidden, storeSaved, type SavedView} from './views.ts';
+import {EditError, editShared, fetchShared, loadPass, NAME_MAX, nextName, storePass, type Edit, type SavedView, type Shared} from './views.ts';
 
 const FT = 0.3048;
 const MAX_CUT = 32;
@@ -18,6 +18,7 @@ const label = (n: string) => n.charAt(0).toUpperCase() + n.slice(1);
 const savedKey = (v: SavedView) => `saved:${v.id}`;
 const TRASH = <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2.5 4.5h11M6.5 4.5v-2h3v2M4 4.5l.6 8.6a1 1 0 0 0 1 .9h4.8a1 1 0 0 0 1-.9l.6-8.6M6.7 7.2v4M9.3 7.2v4" /></svg>;
 const EYE = 'M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8Z';
+const LOCK = <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" /><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" /></svg>;
 // The cars, the patio's FJ40 and the laptop are downloaded models (CC BY 4.0), repainted in Blender: credited as their licence asks.
 const CREDITS: [string, string, string][] = [
   ['Porsche 911 GT3 (992)', 'sohyalebret', 'https://sketchfab.com/3d-models/porsche-911-gt3-2022-39df8be273464c6980171f5758bfde97'],
@@ -47,8 +48,9 @@ type Props = {layout: Layout; max: boolean; onMax: (on: boolean) => void; split:
 // screen) they gather into one dock along the bottom, in one row or two, with finger-sized buttons,
 // and the menus open above it. On a foldable's inside screen held upright the plan can take the lower half (split).
 //
-// The views menu is the visitor's to edit: "Save this view" keeps the camera on screen under a name,
-// and each view but Overview has a bin, which asks before it deletes (views.ts keeps both in the browser).
+// The views menu has a shared list on the server (views.ts): "Save this view" keeps the camera on screen
+// under a name, and each view but Overview has a bin, which asks before it deletes. Everyone sees the
+// same list; saving and deleting appear once "Edit views" has been unlocked with the edit passcode.
 // "bare" hides every control for a clean look at the model; a button that fades while the pointer is still, or H, brings them back.
 export default function ModelView({layout, max, onMax, split, foldMode, onFoldMode, bare, onBare}: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -70,8 +72,14 @@ export default function ModelView({layout, max, onMax, split, foldMode, onFoldMo
   const [current, setCurrent] = useState('Overview');
   const [menu, setMenu] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
-  const [saved, setSaved] = useState<SavedView[]>(loadSaved);
-  const [gone, setGone] = useState<string[]>(loadHidden); // built-in views the visitor deleted
+  const [shared, setShared] = useState<Shared>({saved: [], hidden: []});
+  const saved = shared.saved, gone = shared.hidden; // views saved on the site, and built-in views deleted from the menu
+  const [listErr, setListErr] = useState(false);
+  const [pass, setPass] = useState<string | null>(loadPass); // the edit passcode, once accepted
+  const [unlocking, setUnlocking] = useState<string | null>(null); // the passcode being typed
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState(''); // what went wrong with the last change
+  const edits = useRef(0); // changes made so far: a list fetched before the latest one is stale
   const [ask, setAsk] = useState(''); // the view whose delete is waiting for a yes
   const [naming, setNaming] = useState<string | null>(null); // the name being typed for a view to save
   const [peek, setPeek] = useState(false); // with the interface hidden: its way back is showing
@@ -94,16 +102,26 @@ export default function ModelView({layout, max, onMax, split, foldMode, onFoldMo
   }, []);
   // The views menu closes on a click outside it or on Esc (which first backs out of a delete or a name half typed).
   useEffect(() => {
-    if (!menu) { setAsk(''); setNaming(null); return; }
+    if (!menu) { setAsk(''); setNaming(null); setUnlocking(null); setNote(''); return; }
     const onDown = (e: PointerEvent) => { if (!menuRef.current?.contains(e.target as Node)) setMenu(false); };
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (ask || naming !== null) { setAsk(''); setNaming(null); } else setMenu(false);
+      if (ask || naming !== null || unlocking !== null) { setAsk(''); setNaming(null); setUnlocking(null); } else setMenu(false);
     };
     document.addEventListener('pointerdown', onDown);
     document.addEventListener('keydown', onKey);
     return () => { document.removeEventListener('pointerdown', onDown); document.removeEventListener('keydown', onKey); };
-  }, [menu, ask, naming]);
+  }, [menu, ask, naming, unlocking]);
+  // The shared list: when the page opens, and again each time the menu does, for changes made elsewhere.
+  const fetched = useRef(false);
+  useEffect(() => {
+    if (fetched.current && !menu) return;
+    fetched.current = true;
+    const at = edits.current;
+    let live = true;
+    fetchShared().then(s => { if (live && at === edits.current) { setShared(s); setListErr(false); } }, () => { if (live) setListErr(true); });
+    return () => { live = false; };
+  }, [menu]);
   const hide = (on: boolean) => { if (on) { setMenu(false); setSettings(false); setCars(false); } onBare(on); };
   // H hides the interface and brings it back; Esc brings it back too. Not while typing, nor behind the sheets.
   useEffect(() => {
@@ -186,25 +204,49 @@ export default function ModelView({layout, max, onMax, split, foldMode, onFoldMo
   const order = [...top, ...saved.map(savedKey), ...tour.map(c => c.name), ...rest.map(c => c.name)];
   // after the view on screen is deleted there is no current one: step from the ends
   const step = (d: number) => { const i = order.indexOf(current); view(order[i < 0 ? (d > 0 ? 0 : order.length - 1) : (i + d + order.length) % order.length]); };
-  const nameOf = (key: string) => saved.find(v => savedKey(v) === key)?.name ?? label(key);
+  // a saved view deleted elsewhere while on screen has no name left: the menu button says Views
+  const nameOf = (key: string) => saved.find(v => savedKey(v) === key)?.name ?? (key.startsWith('saved:') ? 'Views' : label(key));
   // deleted built-in views that this model still has, to offer back
   const lost = gone.filter(n => n === 'Plan' || cams.some(c => c.name === n));
-  const remove = (key: string) => {
-    if (saved.some(v => savedKey(v) === key)) { const next = saved.filter(v => savedKey(v) !== key); setSaved(next); storeSaved(next); }
-    else { const next = [...gone.filter(n => n !== key), key]; setGone(next); storeHidden(next); }
-    if (current === key) setCurrent('');
-    setAsk('');
+  const why = (err: unknown) => (err instanceof EditError && err.status === 401 ? 'Wrong passcode.'
+    : err instanceof EditError && err.status === 503 ? 'Editing is not set up on the server yet.'
+    : err instanceof EditError && err.message ? `${err.message}.` : 'Could not reach the server.');
+  // Each change goes to the server, which answers with the whole list after it.
+  const send = async (e: Edit) => {
+    if (!pass) return null;
+    setBusy(true); setNote('');
+    edits.current++;
+    try { const s = await editShared(e, pass); setShared(s); return s; }
+    catch (err) {
+      // the passcode was changed on the server: lock, and ask for the new one
+      if (err instanceof EditError && err.status === 401) { storePass(null); setPass(null); setAsk(''); setNaming(null); setNote('The passcode has changed. Unlock again to edit.'); }
+      else setNote(`Not saved: ${why(err)}`);
+      return null;
+    } finally { setBusy(false); }
   };
-  const restore = () => { setGone([]); storeHidden([]); };
-  const save = () => {
+  const remove = async (key: string) => {
+    setAsk('');
+    const mine = saved.find(v => savedKey(v) === key);
+    if (await send(mine ? {op: 'delete', id: mine.id} : {op: 'hide', name: key}) && current === key) setCurrent('');
+  };
+  const restore = () => void send({op: 'restore'});
+  const save = async () => {
     const name = (naming ?? '').trim().slice(0, NAME_MAX), e = eng.current;
     if (!name || !e) return;
     // walking shows the whole building whatever the cut is set to, so that is what is saved
-    const v: SavedView = {...e.pose(), id: newId(), name, cut: mode === 'walk' ? MAX_CUT : cut};
-    const next = [...saved, v];
-    setSaved(next); storeSaved(next);
-    setCurrent(savedKey(v)); setNaming(null);
+    const s = await send({op: 'save', view: {...e.pose(), name, cut: mode === 'walk' ? MAX_CUT : cut}});
+    if (s?.id) { setCurrent(`saved:${s.id}`); setNaming(null); }
   };
+  const unlock = async () => {
+    const p = (unlocking ?? '').trim();
+    if (!p) return;
+    setBusy(true); setNote('');
+    edits.current++;
+    try { setShared(await editShared({op: 'check'}, p)); storePass(p); setPass(p); setUnlocking(null); }
+    catch (err) { setNote(why(err)); }
+    finally { setBusy(false); }
+  };
+  const lock = () => { storePass(null); setPass(null); setAsk(''); setNaming(null); setNote(''); };
   // One line of the menu: the view, and its bin (Overview, the way home, has none). The bin asks first, in the line itself.
   const item = (key: string) => {
     const name = nameOf(key);
@@ -212,12 +254,12 @@ export default function ModelView({layout, max, onMax, split, foldMode, onFoldMo
       <span>Delete “{name}”?</span>
       <div>
         <button type="button" className="md-menu-no" onClick={() => setAsk('')}>Cancel</button>
-        <button type="button" className="md-menu-yes" autoFocus onClick={() => remove(key)}>Delete</button>
+        <button type="button" className="md-menu-yes" autoFocus disabled={busy} onClick={() => void remove(key)}>Delete</button>
       </div>
     </div>;
     return <div key={key} className="md-menu-row">
       <button type="button" role="menuitemradio" aria-checked={current === key} className={current === key ? 'on' : ''} onClick={() => view(key)}>{name}</button>
-      {key !== 'Overview' && <button type="button" className="md-menu-del" aria-label={`Delete ${name}`} title="Delete this view" onClick={() => { setAsk(key); setNaming(null); }}>{TRASH}</button>}
+      {pass && key !== 'Overview' && <button type="button" className="md-menu-del" aria-label={`Delete ${name}`} title="Delete this view" onClick={() => { setAsk(key); setNaming(null); }}>{TRASH}</button>}
     </div>;
   };
 
@@ -276,18 +318,34 @@ export default function ModelView({layout, max, onMax, split, foldMode, onFoldMo
           </>}
         </div>
         <div className="md-menu-save">
-          {naming === null
-            ? <button type="button" className="md-menu-add" disabled={!snap?.ready} onClick={() => { setNaming(nextName(saved.map(v => v.name))); setAsk(''); }}>
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>
-              <span>Save this view</span>
-            </button>
-            : <form onSubmit={e => { e.preventDefault(); save(); }}>
-              <input type="text" autoFocus value={naming} maxLength={NAME_MAX} placeholder="Name this view" aria-label="Name for this view" autoComplete="off" enterKeyHint="done"
-                onChange={e => setNaming(e.target.value)} onFocus={e => e.currentTarget.select()} />
-              <button type="submit" className="md-menu-yes" disabled={!naming.trim()}>Save</button>
-              <button type="button" className="md-menu-no" onClick={() => setNaming(null)}>Cancel</button>
-            </form>}
-          {lost.length > 0 && naming === null && <button type="button" className="md-menu-restore" onClick={restore}>Bring back {lost.length} deleted {lost.length === 1 ? 'view' : 'views'}</button>}
+          {!pass
+            ? unlocking === null
+              ? <button type="button" className="md-menu-add md-menu-unlock" onClick={() => { setUnlocking(''); setNote(''); }}>{LOCK}<span>Edit views</span></button>
+              : <form onSubmit={e => { e.preventDefault(); void unlock(); }}>
+                <input type="password" autoFocus value={unlocking} placeholder="Passcode" aria-label="Passcode to edit the views" autoComplete="current-password" enterKeyHint="go"
+                  onChange={e => setUnlocking(e.target.value)} />
+                <button type="submit" className="md-menu-yes" disabled={busy || !unlocking.trim()}>Unlock</button>
+                <button type="button" className="md-menu-no" onClick={() => { setUnlocking(null); setNote(''); }}>Cancel</button>
+              </form>
+            : naming === null
+              ? <>
+                <button type="button" className="md-menu-add" disabled={!snap?.ready || busy} onClick={() => { setNaming(nextName(saved.map(v => v.name))); setAsk(''); setNote(''); }}>
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>
+                  <span>Save this view</span>
+                </button>
+                <div className="md-menu-links">
+                  {lost.length > 0 ? <button type="button" disabled={busy} onClick={restore}>Bring back {lost.length} deleted {lost.length === 1 ? 'view' : 'views'}</button> : <span />}
+                  <button type="button" onClick={lock} title="Stop editing on this browser">{LOCK}<span>Lock</span></button>
+                </div>
+              </>
+              : <form onSubmit={e => { e.preventDefault(); void save(); }}>
+                <input type="text" autoFocus value={naming} maxLength={NAME_MAX} placeholder="Name this view" aria-label="Name for this view" autoComplete="off" enterKeyHint="done"
+                  onChange={e => setNaming(e.target.value)} onFocus={e => e.currentTarget.select()} />
+                <button type="submit" className="md-menu-yes" disabled={busy || !naming.trim()}>Save</button>
+                <button type="button" className="md-menu-no" onClick={() => setNaming(null)}>Cancel</button>
+              </form>}
+          {note && <p className="md-menu-note" role="alert">{note}</p>}
+          {listErr && !note && <p className="md-menu-note">Could not load the saved views.</p>}
         </div>
         <details className="md-menu-credits">
           <summary>Credits</summary>

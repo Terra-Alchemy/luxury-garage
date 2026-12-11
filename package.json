@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "npm run build && wrangler dev",
+    "preview": "npm run build && wrangler pages dev",
     "deploy": "npm run build && wrangler deploy"
   },
   "dependencies": {

@@ -9,6 +9,12 @@ npm run dev
 
 Pull requests deploy a preview to Cloudflare Pages; merging to `main` deploys the live site. See `HANDOFF.md` for how the model, the bake and the moving parts work.
 
+## Saved views
+
+The views menu's saved views, and the built-in views deleted from it, are one shared list kept by a Pages Function (`functions/api/views.ts`) in Workers KV. The live site and the pull request previews each have their own namespace (`wrangler.toml`). Anyone can see the list. Saving and deleting take the edit passcode: the `EDIT_PASSCODE` secret on the Pages project (Settings, Variables and Secrets), set for Production and for Preview. A new passcode takes effect at the next deploy.
+
+`npm run dev` has no server behind it, so the menu shows only the built-in views there. `npm run preview` builds the site and serves it with the function and a local copy of the store; put `EDIT_PASSCODE=<anything>` in `.dev.vars` (not in git) to try editing.
+
 ## Car models
 
 The detailed Porsches are free models from Sketchfab under CC BY 4.0, prepared with `blender/prep_car.py` and painted in the Blender study. The site credits each one when it is shown:

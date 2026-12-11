@@ -244,10 +244,14 @@ input.sw:checked::after{left:14px}
 .md-menu-save input{min-width:0;height:30px;padding:0 9px;border:1px solid #cfd8c0;border-radius:7px;background:#fff;font-size:12px}
 .md-menu-save .md-menu-yes,.md-menu-save .md-menu-yes:hover{background:var(--green);color:#f4f6ee}
 .md-menu-save .md-menu-yes:hover:not(:disabled){background:#1b3f32}
-.md-menu .md-menu-restore{font-size:11px;color:#7d8a72}
+.md-menu .md-menu-unlock{color:#6d7f63;font-weight:500}
+.md-menu-links{display:flex;justify-content:space-between;align-items:center}
+.md-menu .md-menu-links button{display:flex;align-items:center;gap:5px;font-size:11px;color:#7d8a72}
+.md-menu-note{margin:2px 10px 4px;font-size:11px;color:#a2452d}
 .md.compact .md-menu .md-menu-del{width:44px;height:44px;padding:0}
 .md.compact .md-menu .md-menu-yes,.md.compact .md-menu .md-menu-no{padding:10px 12px;font-size:13px}
-.md.compact .md-menu .md-menu-restore{font-size:12.5px}
+.md.compact .md-menu .md-menu-links button{font-size:12.5px}
+.md.compact .md-menu-note{font-size:12.5px}
 .md.compact .md-menu-ask{font-size:14px}
 /* 16 px: a phone's browser zooms the page in on a smaller field */
 .md.compact .md-menu-save input{height:44px;font-size:16px}
