@@ -56,6 +56,13 @@ const RENDERINGS: Rendering[] = [
     caption: 'Motor-court perspective with glazed garage bays and three open hydraulic canopy doors illuminating the stacked Porsche collection.',
   },
   {
+    id: 'exterior-6-golden-hour-courtyard',
+    title: 'Golden Hour Courtyard & Gable',
+    category: 'exterior',
+    src: './renderings/exterior-6-golden-hour-courtyard.jpg',
+    caption: 'Elevated late-afternoon perspective across the herringbone brick courtyard, FJ40 plinth, fire-pit lounge, and open canopy doors against the Sonoran desert.',
+  },
+  {
     id: 'interior-1-lounge-gallery',
     title: 'Lounge, Library & Car Gallery',
     category: 'interior',
